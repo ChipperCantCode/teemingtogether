@@ -203,15 +203,17 @@
   }
 
   var center = addNode({ id: "center", kind: "center", x0: 0, y0: 0, r: 26, color: "#e3a72f", label: Q.center.title });
-  var angles = [-112, -22, 62, 158];
+  var NB = Q.branches.length;
+  var angles = NB === 4 ? [-112, -22, 62, 158] : Q.branches.map(function (_, i) { return -112 + i * 360 / NB; });
+  var fan = NB > 4 ? 27 : 44, BR = NB > 4 ? 1.22 : 1;
   Q.branches.forEach(function (b, bi) {
     var a = rad(angles[bi % angles.length]);
-    var bn = addNode({ id: "b:" + b.id, kind: "branch", x0: Math.cos(a) * 250, y0: Math.sin(a) * 215, r: 15, color: b.color, label: b.title, data: b, parent: center });
+    var bn = addNode({ id: "b:" + b.id, kind: "branch", x0: Math.cos(a) * 250 * BR, y0: Math.sin(a) * 215 * BR, r: 15, color: b.color, label: b.title, data: b, parent: center });
     addEdge(center, bn);
     var n = b.questions.length;
     b.questions.forEach(function (q, qi) {
-      var qa = a + rad((qi - (n - 1) / 2) * 44);
-      var dist = 185 + (qi % 2) * 26;
+      var qa = a + rad((qi - (n - 1) / 2) * fan);
+      var dist = (NB > 4 ? 160 : 185) + (qi % 2) * (NB > 4 ? 85 : 26);
       var qn = addNode({ id: "q:" + q.id, kind: "q", x0: bn.x0 + Math.cos(qa) * dist, y0: bn.y0 + Math.sin(qa) * dist * .9,
         r: 10, color: b.color, label: q.text, short: q.short, data: q, branch: b, parent: bn });
       addEdge(bn, qn);
@@ -578,6 +580,7 @@
     } else inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
     if (isAns) { /* header done above */ } else if (isRoot) {
       if (q.note) inner.appendChild(h("p", "note", q.note));
+      if (q.by) inner.appendChild(h("p", "asked", "Added by " + q.by + " after the call."));
       if (q.guess) inner.appendChild(h("p", "guess", "This statement wasn\u2019t read aloud on the call, so the wording is reconstructed from the conversation."));
     } else {
       var by = h("p", "asked");
