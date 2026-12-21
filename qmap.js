@@ -650,6 +650,17 @@
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     stars(); fit();
   }
+  /* Opening view (Chipper's idea): the page opens on the whole map, then glides in
+     to the middle, so newcomers start with the center and its nearest questions. */
+  var userMoved = false, slowCamUntil = 0;
+  function introZoom() {
+    if (userMoved || selected || location.hash || list.classList.contains("open")) return;
+    var R = 200, top = W < 700 ? 70 : 90;            // world radius to show around the center
+    var k = Math.min(W, H - top) / 2 / R;
+    k = Math.max(home.k, Math.min(1.6, k));
+    goal = { x: 0, y: -(W < 700 ? 30 : 20) / k, k: k };
+    slowCamUntil = performance.now() + 3500;
+  }
   function fit() {
     var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
     nodes.forEach(function (n) { if ((n.kind !== "center" && n.kind !== "branch" && n.kind !== "q") || n.bud) return; minX = Math.min(minX, n.x0); maxX = Math.max(maxX, n.x0); minY = Math.min(minY, n.y0); maxY = Math.max(maxY, n.y0); });
@@ -674,7 +685,7 @@
   function frame(t) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    var e = reduce ? 1 : .12;
+    var e = reduce ? 1 : (t < slowCamUntil ? .03 : .12); // the opening glide is slower
     cam.x += (goal.x - cam.x) * e; cam.y += (goal.y - cam.y) * e; cam.k += (goal.k - cam.k) * e;
     world.setAttribute("transform", "translate(" + W / 2 + " " + H / 2 + ") scale(" + cam.k + ") translate(" + -cam.x + " " + -cam.y + ")");
     nodes.forEach(function (n) {
@@ -799,6 +810,7 @@
     clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove("on"); }, 2200);
   }
   svg.addEventListener("pointerdown", function (e) {
+    userMoved = true; slowCamUntil = 0;
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     var ids = Object.keys(pts);
     if (ids.length === 2) {
@@ -855,6 +867,7 @@
   svg.addEventListener("pointerup", up);
   svg.addEventListener("pointercancel", up);
   svg.addEventListener("wheel", function (e) {
+    userMoved = true; slowCamUntil = 0;
     e.preventDefault();
     var r = svg.getBoundingClientRect(), mx = e.clientX - r.left - W / 2, my = e.clientY - r.top - H / 2;
     var wx = goal.x + mx / goal.k, wy = goal.y + my / goal.k;
@@ -2166,6 +2179,7 @@
     .then(function () {
       if (tour) drawBar();
       else if (!location.hash && !localStorage.getItem("qmap:started")) showChooser();
+      if (!tour) setTimeout(introZoom, 1400);
     });
   if (store.shared) setInterval(function () {
     if (document.hidden) return;
