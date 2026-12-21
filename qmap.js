@@ -552,9 +552,30 @@
       return { label: b.title, node: byId["b:" + b.id], count: c };
     })));
   }
+  /* Breadcrumbs: every step back up the tree, each one flies the map there. */
+  function crumbName(m) {
+    if (m.kind === "center") return "The Assumption Game";
+    if (m.kind === "branch") return m.data.title;
+    if (m.kind === "q") return m.short || m.label;
+    if (m.kind === "fq") return clip(m.data.body, 28);
+    return m.data.name + "\u2019s answer";
+  }
+  function crumbs(n) {
+    var path = [], m = n;
+    while (m) { path.unshift(m); m = m.parent; }
+    var nav = h("nav", "crumbs"); nav.setAttribute("aria-label", "Where this sits on the map");
+    path.forEach(function (m, i) {
+      if (i) nav.appendChild(h("span", "sep", "\u203a"));
+      if (m === n) { var cur = h("span", "here", crumbName(m)); cur.setAttribute("aria-current", "location"); nav.appendChild(cur); return; }
+      var b = h("button", null, crumbName(m)); b.type = "button";
+      b.addEventListener("click", function () { select(m, true); });
+      nav.appendChild(b);
+    });
+    return nav;
+  }
   function renderBranch(n) {
     var b = n.data;
-    inner.appendChild(h("span", "eyebrow", "The Assumption Game"));
+    inner.appendChild(crumbs(n));
     inner.appendChild(h("h2", null, b.title));
     inner.appendChild(h("p", "note", b.blurb));
     inner.appendChild(h("span", "sub-eyebrow", "Tendrils"));
@@ -564,7 +585,7 @@
   /* A question (Tamsin's or a follow-up): its replies, then a reply form */
   function renderThread(n, newId) {
     var isRoot = n.kind === "q", isAns = n.kind === "ans", root = isRoot ? n : n.root, q = root.data, r = n.data;
-    inner.appendChild(h("span", "eyebrow", isRoot ? n.branch.title : isAns ? "an answer" : "follow-up question"));
+    inner.appendChild(crumbs(n));
     if (isAns) {
       var who0 = h("p", "who");
       who0.appendChild(h("b", null, r.name));
