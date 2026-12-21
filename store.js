@@ -159,6 +159,13 @@ window.QStore = (function () {
     hostSpotlight: function (pass, node, note) {
       return rpc("host_spotlight", { p_room: db.room, p_pass: pass, p_node: node || "", p_note: note || "" }).then(function (ok) { return ok === true; });
     },
+    /* Private call notes (Fireflies summaries and transcripts), host passphrase only. */
+    hostDocs: function (pass) {
+      return rpc("host_docs_list", { p_room: db.room, p_pass: pass });
+    },
+    hostTranscript: function (pass, id) {
+      return rpc("host_doc_transcript", { p_room: db.room, p_pass: pass, p_id: id });
+    },
     hostChangePass: function (oldPass, newPass) {
       return rpc("host_change_pass", { p_room: db.room, p_old: oldPass, p_new: newPass }).then(function (ok) { return ok === true; });
     },
