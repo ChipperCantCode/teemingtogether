@@ -1317,6 +1317,104 @@
     };
   }
 
+  /* ---------- start here: guided paths ----------
+     So newcomers don't get lost in the woods (Chipper, Charles, Dec 21): a first
+     visit offers a few short paths, from Tamsin's Use Cases (a five-minute entry,
+     the Lab rounds, the Flip). A path walks one node at a time with Back / Next;
+     you can leave any time and just wander. */
+  var LABQ = {};
+  Q.branches.forEach(function (b) { b.questions.forEach(function (q) { if (q.lab) LABQ[q.lab] = q.id; }); });
+  var labOrder = Object.keys(LABQ).sort().map(function (k) { return { q: LABQ[k] }; });
+  var PATHS = [
+    { id: "taste", title: "Five-minute taste", blurb: "Three everyday statements, then try one flip.",
+      steps: [{ q: "better-place" }, { q: "incentives" }, { q: "q019" }, { q: "incentives", flip: true }] },
+    { id: "flip", title: "Try the Flip", blurb: "Tamsin\u2019s three lenses, each one turned over.",
+      steps: [{ q: "better-place" }, { q: "better-place", flip: true }, { q: "incentives" }, { q: "incentives", flip: true }, { q: "q019" }, { q: "q019", flip: true }] },
+    { id: "lab", title: "Tamsin\u2019s Live Lab, in order", blurb: "All " + labOrder.length + " statements from her three rounds.",
+      steps: labOrder }
+  ];
+  var tour = null; // { p: path, i: step }
+  try { var saved = JSON.parse(localStorage.getItem("qmap:path") || "null"); if (saved) { var sp = PATHS.filter(function (x) { return x.id === saved.id; })[0]; if (sp) tour = { p: sp, i: Math.min(saved.i, sp.steps.length - 1) }; } } catch (e) {}
+
+  var startBtn = h("button", "startbtn", "\u2726 Start here"); startBtn.type = "button";
+  var qhead = document.querySelector(".qhead"); if (qhead) qhead.appendChild(startBtn);
+  var chooser = h("div", "qstart"); chooser.hidden = true; host.appendChild(chooser);
+  var pbar = h("div", "qpath"); pbar.hidden = true; host.appendChild(pbar);
+
+  function showChooser() {
+    chooser.textContent = "";
+    var card = h("div", "card");
+    card.appendChild(h("span", "eyebrow", "The Assumption Game"));
+    card.appendChild(h("h2", null, "Where would you like to start?"));
+    card.appendChild(h("p", null, "Every dot on the map is an assumption, a statement many of us take for granted. Say whether you agree, disagree, or it depends, and why. There are no right answers."));
+    PATHS.forEach(function (p) {
+      var b = h("button", "pathpick"); b.type = "button";
+      b.appendChild(h("b", null, p.title)); b.appendChild(h("span", null, p.blurb));
+      b.addEventListener("click", function () { begin(p); });
+      card.appendChild(b);
+    });
+    var w = h("button", "pathpick wander"); w.type = "button";
+    w.appendChild(h("b", null, "Just wander")); w.appendChild(h("span", null, "Tap any dot that pulls you. Seeds open when you tap them."));
+    w.addEventListener("click", function () { chooser.hidden = true; endTour(); });
+    card.appendChild(w);
+    chooser.appendChild(card);
+    chooser.hidden = false;
+    if (selected) closePanel();
+    try { localStorage.setItem("qmap:started", "1"); } catch (e) {}
+  }
+  startBtn.addEventListener("click", showChooser);
+  chooser.addEventListener("click", function (e) { if (e.target === chooser) { chooser.hidden = true; } });
+
+  function saveTour() { try { localStorage.setItem("qmap:path", tour ? JSON.stringify({ id: tour.p.id, i: tour.i }) : "null"); } catch (e) {} }
+  function begin(p) { chooser.hidden = true; tour = { p: p, i: 0 }; saveTour(); go(); }
+  function endTour() { tour = null; saveTour(); pbar.hidden = true; host.classList.remove("touring"); }
+  function go() {
+    if (!tour) return;
+    var st = tour.p.steps[tour.i], n = byId["q:" + st.q];
+    drawBar();
+    if (!n) return;
+    select(n, true);
+    if (st.flip) setTimeout(function () {
+      var fb = inner.querySelector(".flipbox .flipbtn"), body = inner.querySelector(".flip-body");
+      if (fb && body && body.hidden) fb.click();
+    }, 350);
+  }
+  function drawBar() {
+    pbar.textContent = "";
+    if (!tour) { pbar.hidden = true; return; }
+    host.classList.add("touring");
+    var st = tour.p.steps[tour.i], last = tour.i === tour.p.steps.length - 1;
+    var t = h("p");
+    t.appendChild(h("b", null, tour.p.title + " \u00b7 " + (tour.i + 1) + " of " + tour.p.steps.length));
+    t.appendChild(document.createTextNode(st.flip ? "Now turn it over: tap \u21c4 and flip it." : "Answer, then tap Next."));
+    var back = h("button", "ghost", "Back"), next = h("button", null, last ? "Finish" : "Next"), x = h("button", "x", "\u00d7");
+    back.type = next.type = x.type = "button";
+    back.disabled = tour.i === 0;
+    x.setAttribute("aria-label", "Leave this path");
+    back.addEventListener("click", function () { if (tour.i > 0) { tour.i--; saveTour(); go(); } });
+    next.addEventListener("click", function () {
+      if (last) { finish(); return; }
+      tour.i++; saveTour(); go();
+    });
+    x.addEventListener("click", endTour);
+    pbar.appendChild(t); pbar.appendChild(back); pbar.appendChild(next); pbar.appendChild(x);
+    pbar.hidden = false;
+  }
+  function finish() {
+    var done = tour.p; endTour(); closePanel();
+    chooser.textContent = "";
+    var card = h("div", "card");
+    card.appendChild(h("span", "eyebrow", "Path complete"));
+    card.appendChild(h("h2", null, "Thank you for playing " + done.title.toLowerCase() + "."));
+    card.appendChild(h("p", null, "Your answers are on the map now. From here you can wander: tap any dot, open the seeds, ask a question of your own, or draw a trail between two ideas with Connect."));
+    var more = h("button", "pathpick"); more.type = "button";
+    more.appendChild(h("b", null, "Pick another path")); more.addEventListener("click", showChooser);
+    var w = h("button", "pathpick wander"); w.type = "button";
+    w.appendChild(h("b", null, "Wander the map")); w.addEventListener("click", function () { chooser.hidden = true; });
+    card.appendChild(more); card.appendChild(w);
+    chooser.appendChild(card); chooser.hidden = false;
+  }
+
   /* ---------- start ---------- */
   var modeEl = document.getElementById("qmode");
   modeEl.innerHTML = store.shared ? "Replies are <b>shared</b> with the class" : "Preview: replies stay in <b>this browser</b>";
@@ -1331,7 +1429,11 @@
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
   store.list().then(function (rs) { ingest(rs, false); return store.links().then(ingestLinks, function () {}); })
     .catch(function () { modeEl.textContent = "Couldn\u2019t load replies right now"; })
-    .then(openFromHash);
+    .then(openFromHash)
+    .then(function () {
+      if (tour) drawBar();
+      else if (!location.hash && !localStorage.getItem("qmap:started")) showChooser();
+    });
   if (store.shared) setInterval(function () {
     if (document.hidden) return;
     store.list().then(function (rs) {
