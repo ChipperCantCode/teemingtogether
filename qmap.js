@@ -25,8 +25,8 @@
   var inner = document.getElementById("qinner");
   var list = document.getElementById("qlist");
   var sky = el("g", { "class": "sky" });
-  var world = el("g"), gEdges = el("g"), gBeads = el("g"), gNodes = el("g");
-  world.appendChild(gEdges); world.appendChild(gBeads); world.appendChild(gNodes);
+  var world = el("g"), gRealm = el("g"), gEdges = el("g"), gBeads = el("g"), gNodes = el("g");
+  world.appendChild(gRealm); world.appendChild(gEdges); world.appendChild(gBeads); world.appendChild(gNodes);
   svg.appendChild(defs()); svg.appendChild(sky); svg.appendChild(world);
 
   var nodes = [], byId = {}, edges = [], kids = {}, pending = [];
@@ -57,6 +57,9 @@
     var d = el("defs"), f = el("filter", { id: "soft", x: "-100%", y: "-100%", width: "300%", height: "300%" });
     f.appendChild(el("feGaussianBlur", { stdDeviation: "8" }));
     d.appendChild(f);
+    var fog = el("radialGradient", { id: "realmfog" });
+    [["0", "#141b2b", ".92"], [".55", "#1e2740", ".78"], [".8", "#2b2a4a", ".35"], ["1", "#2b2a4a", "0"]].forEach(function (s) { fog.appendChild(el("stop", { offset: s[0], "stop-color": s[1], "stop-opacity": s[2] })); });
+    d.appendChild(fog);
     // one ant, facing right; the trail ants are copies of it
     var ant = el("g", { id: "ant" });
     ant.appendChild(el("path", { d: "M-1 0L-2.6-2.7M-1 0L-2.6 2.7M0 0L-.2-3M0 0L-.2 3M1 0L2.5-2.5M1 0L2.5 2.5M3 -.6L4.6-2M3 .6L4.6 2", stroke: "#3b2b22", "stroke-width": ".55", fill: "none", "stroke-linecap": "round" }));
@@ -377,7 +380,8 @@
       color: L.color, label: L.label, short: L.short,
       data: r, parent: p, root: p.kind === "q" || p.kind === "center" ? p : p.root, big: p.kind === "center"
     });
-    addEdge(p, n);
+    var ne = addEdge(p, n);
+    if (p.realm) { n.realm = ne.realm = p.realm; }
     return true;
   }
   /* Copy an edited reply onto the one already on the map. True if anything changed. */
@@ -393,7 +397,7 @@
     rs = rs.filter(function (r) {
       if (r.kind !== "flip") return true;
       var n = byId["q:" + r.question_id];
-      if (n && !FLIPS[n.id].some(function (x) { return x.id === r.id; })) { FLIPS[n.id].push(r); markFlipped(n, fresh); added = true; }
+      if (n && !FLIPS[n.id].some(function (x) { return x.id === r.id; })) { FLIPS[n.id].push(r); markFlipped(n, fresh); addFlipNode(n, r, fresh); added = true; }
       return false;
     });
     rs.forEach(function (r) { if (update(r)) added = true; });
@@ -405,7 +409,7 @@
         return true;
       });
     }
-    if (added) heat();
+    if (added) { heat(); applyRealms(); }
     return added;
   }
   function countAll(key) {
@@ -460,6 +464,7 @@
       if (!frozen) { n.x = tx; n.y = ty; }
       n.g.setAttribute("transform", "translate(" + n.x.toFixed(1) + " " + n.y.toFixed(1) + ")" + (n === highlight && n.kind === "ans" ? " scale(1.8)" : n.bud && !n.open ? " scale(.42)" : n.bud && n.grow < 1 ? " scale(" + (.42 + .58 * ease).toFixed(2) + ")" : "") + flipScale(n, t));
     });
+    nodes.forEach(function (n) { if (n.cloud && n.cloud.style.display !== "none") { n.cloud.setAttribute("cx", (n.x + n.cdx).toFixed(1)); n.cloud.setAttribute("cy", (n.y + n.cdy).toFixed(1)); } });
     edges.forEach(function (ed) {
       var a = ed.a, b = ed.b, q = quad(a, b, ed.bend);
       ed.p.setAttribute("d", "M" + a.x.toFixed(1) + " " + a.y.toFixed(1) + "Q" + q.cx.toFixed(1) + " " + q.cy.toFixed(1) + " " + b.x.toFixed(1) + " " + b.y.toFixed(1));
@@ -502,7 +507,7 @@
     var base = Math.min(1, home.k || 1), s = k > base ? Math.pow(base / k, .85) : 1;
     var list = [];
     nodes.forEach(function (n) {
-      if (!n.lbl) return;
+      if (!n.lbl || n.hidden) return;
       if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); n.fs = parseFloat(getComputedStyle(n.lbl).fontSize) || 18; } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
       if (n.ls == null || Math.abs(n.ls - s) > .004) { n.ls = s; n.lbl.setAttribute("transform", s === 1 ? "" : "scale(" + s.toFixed(3) + ")"); n.flip = 0; }
       var sx = W / 2 + (n.x - cam.x) * k, sy = H / 2 + (n.y - cam.y) * k, gap = (n.r + 11) * k, w = n.lw * s * k;
@@ -516,7 +521,7 @@
       if (n.bud && !n.open) { n.lbl.classList.remove("lblhide"); return; }
       var hgt = n.fs * s * k, x0 = want > 0 ? sx + gap : sx - gap - w;
       list.push({ n: n, x0: x0 - 3, x1: x0 + w + 3, y0: sy - hgt * .75, y1: sy + hgt * .45,
-        p: (n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n))) ? -1 : (RANK[n.kind] != null ? RANK[n.kind] : 4) });
+        p: (n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n))) ? -1 : n.isFlip ? .5 : (RANK[n.kind] != null ? RANK[n.kind] : 4) });
     });
     // where two labels would sit on top of each other, the more important one
     // shows and the other waits until you zoom in far enough to make room
@@ -701,12 +706,13 @@
       on.appendChild(up);
       inner.appendChild(on);
       if (r.source) inner.appendChild(origin(r));
-    } else inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
+    } else if (n.isFlip) flipThreadHead(n);
+    else inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
     if (isAns) { /* header done above */ } else if (isRoot) {
       if (q.note) inner.appendChild(h("p", "note", q.note));
       if (q.by) inner.appendChild(h("p", "asked", "Added by " + q.by + " after the call."));
       if (q.guess) inner.appendChild(h("p", "guess", "This statement wasn\u2019t read aloud on the call, so the wording is reconstructed from the conversation."));
-    } else {
+    } else if (!n.isFlip) {
       var by = h("p", "asked");
       by.appendChild(document.createTextNode("Asked by " + r.name + ", " + ago(r.created_at) + ", on "));
       var back = h("button", "inline", n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
@@ -1097,6 +1103,100 @@
     if (n.g.classList.contains("flipped")) return;
     if (animate && !reduce) n.flipAt = performance.now(); else n.g.classList.add("flipped");
   }
+  /* ---------- flipped realms ----------
+     Chipper's idea: flipping one of Tamsin's statements opens a portal right
+     there on the map. A dark cloud gathers around the statement and the flips
+     grow out the other way, as nodes anyone inside can reply to and build on.
+     You step in by adding a flip of your own; then you see everything in there.
+     "Flip back" folds that realm away again for you. Nothing is deleted. */
+  var REALMS = {}; try { REALMS = JSON.parse(localStorage.getItem("qmap:realms") || "{}"); } catch (e) {}
+  function saveRealms() { try { localStorage.setItem("qmap:realms", JSON.stringify(REALMS)); } catch (e) {} }
+  function realmKey(n) { return n && n.id; }
+  function unlocked(q) {
+    return !!hostPass || (FLIPS[q.id] || []).some(function (f) { return store.canEdit(f.id); });
+  }
+  function realmOn(q) { return !!REALMS[realmKey(q)] && unlocked(q); }
+  function addFlipNode(q, r, fresh) {
+    if (byId["r:" + r.id] || !q.parent) return;
+    var i = q.flipKids = (q.flipKids || 0) + 1; i -= 1;
+    var out = Math.atan2(q.y0 - q.parent.y0, q.x0 - q.parent.x0);
+    var ring = Math.floor(i / 6), slot = i % 6;
+    // past the answers, further out along the statement's own direction: a realm beyond
+    var ang = out + (slot % 2 ? 1 : -1) * (rad(12) + Math.floor(slot / 2) * rad(22) + ring * rad(9));
+    var rr = 175 + ring * 34;
+    var n = addNode({
+      id: "r:" + r.id, kind: "fq", x0: q.x0 + Math.cos(ang) * rr, y0: q.y0 + Math.sin(ang) * rr, r: 7.5, fresh: fresh,
+      color: "#d9a43a", label: "Flipped by " + r.name + ": " + r.body, short: soft(clip(r.body, 30)),
+      data: r, parent: q, root: q, isFlip: true, realm: q
+    });
+    n.g.classList.add("flipnode");
+    var e = addEdge(q, n); e.realm = q; e.p.classList.add("flipedge");
+  }
+  function cloudFor(q) {
+    if (q.cloud) return q.cloud;
+    q.cloud = el("circle", { "class": "realmcloud", r: 230, fill: "url(#realmfog)" });
+    var out = Math.atan2(q.y0 - q.parent.y0, q.x0 - q.parent.x0);
+    q.cdx = Math.cos(out) * 120; q.cdy = Math.sin(out) * 120;
+    gRealm.appendChild(q.cloud);
+    return q.cloud;
+  }
+  function applyRealms() {
+    var open = {};
+    nodes.forEach(function (n) { if (n.kind === "q" && (FLIPS[n.id] || []).length && realmOn(n)) open[n.id] = n; });
+    nodes.forEach(function (n) {
+      if (n.realm) { var show = !!open[n.realm.id]; n.hidden = !show; n.g.style.display = show ? "" : "none"; }
+      var q = n.kind === "q" ? n : n.realm || n.root;
+      n.g.classList.toggle("inrealm", !!(q && open[q.id]));
+    });
+    edges.forEach(function (e) {
+      if (!e.realm) return;
+      var show = !!open[e.realm.id];
+      e.p.style.display = show ? "" : "none";
+      e.beads.forEach(function (bd) { bd.c.style.display = show ? "" : "none"; });
+    });
+    nodes.forEach(function (n) {
+      if (n.kind !== "q") return;
+      if (open[n.id]) cloudFor(n).style.display = "";
+      else if (n.cloud) n.cloud.style.display = "none";
+    });
+  }
+  function enterRealm(q, on) {
+    REALMS[realmKey(q)] = !!on; saveRealms(); applyRealms();
+    if (selected) render();
+  }
+  function realmControls(q) {
+    var fl = FLIPS[q.id] || [];
+    var box = h("div", "realmbox");
+    if (unlocked(q)) {
+      var on = realmOn(q);
+      var b = h("button", "realmbtn" + (on ? " on" : ""), on ? "\u25d1 Flip back to the original realm" : "\u25d0 Step into the flipped realm"); b.type = "button";
+      b.addEventListener("click", function () { enterRealm(q, !on); });
+      box.appendChild(b);
+      box.appendChild(h("p", "realm-hint", on
+        ? fl.length + " flip" + (fl.length === 1 ? "" : "s") + " grow out the other way, in the dark cloud. Tap one to reply and build on it."
+        : "The flips here are folded away for you. Step back in anytime."));
+    } else if (fl.length) {
+      box.appendChild(h("p", "realm-hint locked", "\u25d0 A flipped realm is growing here (" + fl.length + " flip" + (fl.length === 1 ? "" : "s") + "). Add your own flip below to step in and see it."));
+    } else return null;
+    return box;
+  }
+  function flipThreadHead(n) {
+    var r = n.data, f = r.flip || {};
+    var who = h("p", "who");
+    who.appendChild(h("b", null, r.name));
+    who.appendChild(h("span", "chip flipchip", "\u21c4 flipped" + (f.to ? " to " + f.to : "")));
+    who.appendChild(h("span", null, ago(r.created_at)));
+    inner.appendChild(who);
+    inner.appendChild(h("h2", "ans-body flipped-st", r.body));
+    var on = h("p", "asked");
+    on.appendChild(document.createTextNode("Flip of "));
+    var up = h("button", "inline", n.realm.data.text); up.type = "button";
+    up.addEventListener("click", function () { select(n.realm, true); });
+    on.appendChild(up); inner.appendChild(on);
+    if (f.conditions) { var c = h("p", "flip-more"); c.appendChild(h("b", null, "Conditions it could create: ")); c.appendChild(document.createTextNode(f.conditions)); inner.appendChild(c); }
+    if (f.possibilities) { var p = h("p", "flip-more"); p.appendChild(h("b", null, "Possibilities it could open: ")); p.appendChild(document.createTextNode(f.possibilities)); inner.appendChild(p); }
+  }
+
   function flipSection(n) {
     var q = n.data, L = q.lens && Q.lenses && Q.lenses[q.lens];
     if (!L) return null;
@@ -1104,6 +1204,7 @@
     var open = h("button", "flipbtn", mine.length ? "\u21c4 The Flip (" + mine.length + ")" : "\u21c4 Try the flip"); open.type = "button";
     var hint = h("p", "flip-hint", "Best after you\u2019ve answered. Every assumption can be turned over.");
     var body = h("div", "flip-body"); body.hidden = true;
+    var rc = realmControls(n); if (rc) box.appendChild(rc);
     box.appendChild(open); box.appendChild(hint); box.appendChild(body);
     open.addEventListener("click", function () {
       body.hidden = !body.hidden; hint.hidden = !body.hidden;
@@ -1160,7 +1261,7 @@
         if (po.value.trim()) fl.possibilities = po.value.trim().slice(0, 600);
         store.add({ question_id: q.id, parent_id: null, kind: "flip", name: nm.value, stance: null, body: st.value, flip: fl })
           .then(function (row) {
-            ingest([row], true); render();
+            ingest([row], true); REALMS[n.id] = true; saveRealms(); applyRealms(); render();
             var b2 = inner.querySelector(".flipbox .flipbtn"); if (b2) b2.click();
           }).catch(function (err) { msg.className = "msg err"; msg.textContent = err.message + ". Please try again."; go.disabled = false; });
       });
