@@ -360,7 +360,7 @@
     if (m.thief) {
       var lag = 22 + Math.sin(t * .004) * 4;
       put(m.thief, px - cs * lag, py - sn * lag, dd + Math.sin(t * .025) * 9, .9);
-      if (m.thief.c.getAttribute("href") !== "#ant") m.thief.c.setAttribute("href", "#ant");
+      if (!m.thief.hold && m.thief.c.getAttribute("href") !== "#ant") m.thief.c.setAttribute("href", "#ant");
       put(m.victim, px, py, 0, 0);
     }
     return true;
@@ -568,7 +568,7 @@
         if (ph >= .46 && ph < .7) vAng += Math.sin(t * .03) * 25;            // confused
         if (ph >= .7) { var back = (ph - .7) / .3; V = onTrail(m.ed, m.rockS + back * (1 - m.rockS)); vAng = V.ang; vOp = .9 * Math.min(1, (1 - back) * 4); }
         put(m.victim, V.x, V.y, vAng + Math.sin(t * .02) * 6, vOp);
-        if (m.victim.c.getAttribute("href") !== vHref) m.victim.c.setAttribute("href", vHref);
+        if (!m.victim.hold && m.victim.c.getAttribute("href") !== vHref) m.victim.c.setAttribute("href", vHref);
         if (ph < .38) { tx = hideX; ty = hideY; tang = R.ang + 180 + Math.sin(t * .006) * 20; }
         else if (ph < .46) { var k2 = (ph - .38) / .08; tx = hideX + (V.x - hideX) * k2 * .8; ty = hideY + (V.y - hideY) * k2 * .8; tang = Math.atan2(V.y - hideY, V.x - hideX) * 180 / Math.PI; }
         else {
@@ -577,7 +577,7 @@
           tx = T.x; ty = T.y; tang = T.ang + 180; tOp = .9 * Math.min(1, (1 - run) * 5);
         }
         put(m.thief, tx, ty, tang + Math.sin(t * .025) * 7, tOp);
-        if (m.thief.c.getAttribute("href") !== tHref) m.thief.c.setAttribute("href", tHref);
+        if (!m.thief.hold && m.thief.c.getAttribute("href") !== tHref) m.thief.c.setAttribute("href", tHref);
       }
     });
   }
