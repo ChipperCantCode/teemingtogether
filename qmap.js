@@ -166,6 +166,86 @@
     });
   });
 
+  /* ---------- the motley crew ----------
+     Tamsin, Dec 20 call: most ants are pretty bad at their work. Some just go
+     around in circles, and some wait behind a rock for an ant carrying food,
+     take it, and carry it to the nest. "It's okay because collectively
+     everyone does better." So a few ants here are not helping. */
+  var trails = edges.filter(function (e) { return e.a.kind === "branch" && e.b.kind === "q"; });
+  var qnodes = nodes.filter(function (n) { return n.kind === "q"; });
+  var crew = [];
+  function antUse(id, sc) { var u = el("use", { href: id }); gBeads.appendChild(u); return { c: u, sc: sc }; }
+  function onTrail(ed, s) {
+    var a = ed.a, b = ed.b, q = quad(a, b, ed.bend), u = 1 - s;
+    return {
+      x: u * u * a.x + 2 * u * s * q.cx + s * s * b.x, y: u * u * a.y + 2 * u * s * q.cy + s * s * b.y,
+      ang: Math.atan2(2 * u * (q.cy - a.y) + 2 * s * (b.y - q.cy), 2 * u * (q.cx - a.x) + 2 * s * (b.x - q.cx)) * 180 / Math.PI,
+      nx: -(2 * u * (q.cy - a.y) + 2 * s * (b.y - q.cy)), ny: 2 * u * (q.cx - a.x) + 2 * s * (b.x - q.cx)
+    };
+  }
+  function put(a, x, y, ang, op) {
+    a.c.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + ang.toFixed(1) + ") scale(" + a.sc + ")");
+    a.c.setAttribute("opacity", op == null ? ".9" : op.toFixed(2));
+  }
+  // spinners: chase their own tails next to a question
+  [2, 7, 10].forEach(function (i, k) {
+    var n = qnodes[i % qnodes.length]; if (!n) return;
+    crew.push({ kind: "spin", n: n, a: antUse("#ant", 1.15), r: 7 + k, sp: (k % 2 ? -1 : 1) * (.0035 + k * .0008), ox: (k % 2 ? -1 : 1) * 4, oy: 20 + k * 3 });
+  });
+  // pacers: walk a little way, change their mind, walk back
+  [4, 9].forEach(function (i, k) {
+    var ed = trails[i % trails.length]; if (!ed) return;
+    crew.push({ kind: "pace", ed: ed, a: antUse("#ant", 1.25), s0: .42 + k * .12, sp: .0011 + k * .0004 });
+  });
+  // the thief, hiding behind a rock beside a trail
+  var heist = trails[0];
+  if (heist) {
+    var rock = el("path", { d: "M-7 3C-8-2-4-6 0-6C5-6 8-2 7 3C5 5-5 5-7 3Z", fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8" });
+    var victim = antUse("#leafant", 1.3), thief = antUse("#ant", 1.3);
+    gBeads.appendChild(rock); // drawn after the thief, so the thief hides behind it
+    crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, rockS: .6, period: 15000 });
+  }
+  function crewFrame(t) {
+    if (reduce) t = 2500;
+    crew.forEach(function (m) {
+      if (m.kind === "spin") {
+        var th = t * m.sp, x = m.n.x + m.ox + Math.cos(th) * m.r, y = m.n.y + m.oy + Math.sin(th) * m.r * .8;
+        put(m.a, x, y, th * 180 / Math.PI + (m.sp > 0 ? 90 : -90));
+      } else if (m.kind === "pace") {
+        var w = Math.sin(t * m.sp), s = m.s0 + .13 * w, p = onTrail(m.ed, s);
+        var dir = Math.cos(t * m.sp) >= 0 ? 0 : 180; // facing the way it's walking
+        put(m.a, p.x, p.y, p.ang + dir + Math.sin(t * .02) * 8);
+      } else if (m.kind === "heist") {
+        var ph = (t % m.period) / m.period, R = onTrail(m.ed, m.rockS);
+        var nl = Math.hypot(R.nx, R.ny) || 1, side = 13, rx = R.x + R.nx / nl * side, ry = R.y + R.ny / nl * side;
+        m.rock.setAttribute("transform", "translate(" + rx.toFixed(1) + " " + ry.toFixed(1) + ") scale(1.7)");
+        var hideX = rx + R.nx / nl * 3, hideY = ry + R.ny / nl * 3;
+        // 1) a hard-working ant walks in from the question with a leaf
+        // 2) the thief pops out from behind the rock and takes it
+        // 3) the thief runs off toward the nest; the victim stands there, then wanders back
+        var vS, vHref = "#leafant", vOp = .9, tx, ty, tang, tHref = "#ant", tOp = .9;
+        if (ph < .38) { vS = 1 - (ph / .38) * (1 - m.rockS); }
+        else { vS = m.rockS; }
+        if (ph >= .46) vHref = "#ant";
+        var V = onTrail(m.ed, vS);
+        var vAng = V.ang + 180;
+        if (ph >= .46 && ph < .7) vAng += Math.sin(t * .03) * 25;            // confused
+        if (ph >= .7) { var back = (ph - .7) / .3; V = onTrail(m.ed, m.rockS + back * (1 - m.rockS)); vAng = V.ang; vOp = .9 * Math.min(1, (1 - back) * 4); }
+        put(m.victim, V.x, V.y, vAng + Math.sin(t * .02) * 6, vOp);
+        if (m.victim.c.getAttribute("href") !== vHref) m.victim.c.setAttribute("href", vHref);
+        if (ph < .38) { tx = hideX; ty = hideY; tang = R.ang + 180 + Math.sin(t * .006) * 20; }
+        else if (ph < .46) { var k2 = (ph - .38) / .08; tx = hideX + (V.x - hideX) * k2 * .8; ty = hideY + (V.y - hideY) * k2 * .8; tang = Math.atan2(V.y - hideY, V.x - hideX) * 180 / Math.PI; }
+        else {
+          tHref = "#leafant";
+          var run = Math.min(1, (ph - .46) / .4), T = onTrail(m.ed, m.rockS * (1 - run));
+          tx = T.x; ty = T.y; tang = T.ang + 180; tOp = .9 * Math.min(1, (1 - run) * 5);
+        }
+        put(m.thief, tx, ty, tang + Math.sin(t * .025) * 7, tOp);
+        if (m.thief.c.getAttribute("href") !== tHref) m.thief.c.setAttribute("href", tHref);
+      }
+    });
+  }
+
   /* children fan outward, away from where their parent came from */
   function childPos(p, i, kind) {
     // fan out to either side of the parent's label (which points straight outward)
@@ -304,6 +384,7 @@
         }
       });
     });
+    crewFrame(t);
   }
 
   /* ---------- pan, zoom, tap ---------- */
