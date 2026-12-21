@@ -771,7 +771,7 @@
       });
     }
     if (added) {
-      heat(); applyRealms(); syncDecoys(); syncZen(); syncWander();
+      heat(); applyRealms(); syncDecoys(); syncZen(); syncWander(); lodDirty = true;
       if (frozen && card.hidden) drawSugg();   // new replies can mean new suggestions
       if (fresh) rs.forEach(function (r) { var n = byId["r:" + r.id]; if (n && beacons.length < 3) beacons.push(n); });
     }
@@ -868,7 +868,7 @@
         var u = 1 - s;
         var x = u * u * a.x + 2 * u * s * q.cx + s * s * b.x, y = u * u * a.y + 2 * u * s * q.cy + s * s * b.y;
         var fade = Math.min(1, Math.sin(s * Math.PI) * 3);
-        if ((b.bud && !b.open) || b.hideAnts) { bd.c.setAttribute("opacity", "0"); return; }
+        if ((b.bud && !b.open) || b.hideAnts || ed.lodOff) { bd.c.setAttribute("opacity", "0"); return; }
         if (bd.hold) { holdWiggle(bd); return; }
         bd.x = x; bd.y = y;
         if (bd.ant) {
@@ -904,11 +904,49 @@
     if (n.kind === "fq") return 2;
     return 3;
   }
+  /* ---------- levels (Chipper, Dec 21) ----------
+     Only the level you're looking at is drawn in full. From the center you see the
+     branches and statements (and big questions off the center); a statement's answers
+     and follow-ups glide out when you open it or zoom in on it, and tuck away again
+     when you move on. Its mood ring still shows how people answered. */
+  function topOf(n) {
+    for (var x = n, i = 0; x && i < 40; i++, x = x.parent) {
+      if (x.kind === "q" || x.isFlip) return x;
+      if (x.parent && x.parent.kind === "center" && x.kind === "fq") return x;   // big questions are their own level
+      if (x.kind === "branch" || x.kind === "center") return null;
+    }
+    return null;
+  }
+  var lodFocus;
+  function applyLOD(deep) {
+    var f = selected ? topOf(selected) : null;
+    if (!f && deep >= 2) {
+      // zoomed in on something: open whichever statement is nearest the middle of the screen
+      var best = 1e9;
+      nodes.forEach(function (n) {
+        if ((n.kind !== "q" && !(n.kind === "fq" && n.parent === center)) || n.hidden || (n.bud && !n.open)) return;
+        var d = Math.hypot(n.x - cam.x, n.y - cam.y) * cam.k; if (d < best && d < Math.min(W, H) * .45) { best = d; f = n; }
+      });
+    }
+    if (f === lodFocus && !lodDirty) return;
+    lodFocus = f; lodDirty = false;
+    nodes.forEach(function (n) {
+      if (n.kind !== "ans" && n.kind !== "fq") return;
+      var t = topOf(n), off = !!t && t !== n && t !== f && !n.isFlip;
+      if (off !== !!n.lodOff) { n.lodOff = off; n.g.classList.toggle("lodoff", off); }
+    });
+    edges.forEach(function (e) {
+      var off = !!(e.b.lodOff || (e.link && (e.a.lodOff || e.b.lodOff)));
+      if (off !== !!e.lodOff) { e.lodOff = off; e.p.classList.toggle("lodoff", off); }
+    });
+  }
+  var lodDirty = true;
   var focusNow = null, focusWant = null, focusSince = 0;
   function keepLabelsOnScreen() {
     var pad = 8, k = cam.k;
     var deep = k / (home.k || 1);
     host.classList.toggle("zoomdeep", deep >= 1.8);
+    applyLOD(deep);
     // the most important thing on screen sets the heading level
     var focus = 3;
     nodes.forEach(function (n) {
@@ -925,8 +963,15 @@
     focus = focusNow;
     var grow = Math.min(1, Math.max(.72, k * 1.4));           // home view stays readable on phones
     var list = [];
+    var dots = [];
+    nodes.forEach(function (n) {
+      if (n.hidden || n.lodOff || n.kind === "center" || (n.bud && !n.open && deep < 1.8)) return;
+      var gs0 = n.bud && !n.open ? .42 : 1, dx = W / 2 + (n.x - cam.x) * k, dy = H / 2 + (n.y - cam.y) * k, rr = (n.r + 3) * k * gs0;
+      if (dx > -20 && dx < W + 20 && dy > -20 && dy < H + 20) dots.push({ x0: dx - rr, x1: dx + rr, y0: dy - rr, y1: dy + rr, n: n });
+    });
     nodes.forEach(function (n) {
       if (!n.lbl || n.hidden) return;
+      if (n.lodOff) { n.lbl.classList.add("lblhide"); return; }
       if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); n.fs = parseFloat(getComputedStyle(n.lbl).fontSize) || 18; } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
       var gs = n.bud && !n.open ? .42 : 1;                       // closed seeds are drawn at 42%
       var rel = Math.max(0, Math.min(3, rankOf(n) - focus));
@@ -963,8 +1008,13 @@
         var P = placed[i];
         if (L.x0 - m < P.x1 && L.x1 + m > P.x0 && L.y0 - m < P.y1 && L.y1 + m > P.y0) { hit = true; break; }
       }
+      // and never across another node's dot (the selected one's neighbours always win)
+      if (!off && !hit && L.p > -1) for (var j = 0; j < dots.length; j++) {
+        var D = dots[j];
+        if (D.n !== L.n && L.x0 - m < D.x1 && L.x1 + m > D.x0 && L.y0 - m < D.y1 && L.y1 + m > D.y0) { hit = true; break; }
+      }
       if (!hit && !off) placed.push(L);
-      L.n.lbl.classList.toggle("lblhide", hit);
+      L.n.lbl.classList.toggle("lblhide", hit || off);
     });
   }
 
