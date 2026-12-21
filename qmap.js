@@ -618,6 +618,9 @@
       var c = b.questions.reduce(function (s, q) { return s + countAll("q:" + q.id); }, 0);
       return { label: b.title, node: byId["b:" + b.id], count: c };
     })));
+    var nl0 = h("button", "netlink", "\u21c4 Flip the whole network \u2192"); nl0.type = "button";
+    nl0.addEventListener("click", function () { openNet(); });
+    inner.appendChild(nl0);
     var bigs = kids.center || [];
     inner.appendChild(h("span", "sub-eyebrow", "Big questions"));
     inner.appendChild(h("p", "note big-help", "Got a question big enough to be its own branch? Ask it here and it grows right off the center of the map."));
@@ -1109,6 +1112,9 @@
       turn.addEventListener("click", function () { card.classList.toggle("over"); turn.textContent = card.classList.contains("over") ? "Turn it back" : "Turn it over"; });
       body.appendChild(card); body.appendChild(turn);
       body.appendChild(h("p", "flip-ask", L.ask));
+      var nl = h("button", "netlink", "See the whole network flip \u2192"); nl.type = "button";
+      nl.addEventListener("click", function () { openNet(); });
+      body.appendChild(nl);
       // the player's own flip
       var f = h("form", "flipform");
       var st = h("textarea"); st.rows = 2; st.maxLength = 300; st.placeholder = "Flip the statement: say it from the other side";
@@ -1334,6 +1340,12 @@
       steps: labOrder }
   ];
   var tour = null; // { p: path, i: step }
+  function lensFlips() {
+    var c = {};
+    Object.keys(FLIPS).forEach(function (k) { var n = byId[k]; if (n && n.data.lens && FLIPS[k].length) c[n.data.lens] = (c[n.data.lens] || 0) + FLIPS[k].length; });
+    return c;
+  }
+  function openNet() { if (window.QNet) { if (selected) closePanel(); chooser.hidden = true; QNet.open({ flips: lensFlips }); } }
   try { var saved = JSON.parse(localStorage.getItem("qmap:path") || "null"); if (saved) { var sp = PATHS.filter(function (x) { return x.id === saved.id; })[0]; if (sp) tour = { p: sp, i: Math.min(saved.i, sp.steps.length - 1) }; } } catch (e) {}
 
   var startBtn = h("button", "startbtn", "\u2726 Start here"); startBtn.type = "button";
@@ -1353,6 +1365,10 @@
       b.addEventListener("click", function () { begin(p); });
       card.appendChild(b);
     });
+    var nb = h("button", "pathpick"); nb.type = "button";
+    nb.appendChild(h("b", null, "Flip the whole network")); nb.appendChild(h("span", null, "See how beliefs, severances and the Pentads fit together, and turn them over."));
+    nb.addEventListener("click", openNet);
+    card.appendChild(nb);
     var w = h("button", "pathpick wander"); w.type = "button";
     w.appendChild(h("b", null, "Just wander")); w.appendChild(h("span", null, "Tap any dot that pulls you. Seeds open when you tap them."));
     w.addEventListener("click", function () { chooser.hidden = true; endTour(); });
