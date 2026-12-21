@@ -648,3 +648,14 @@ body.hosting .helpbtn{bottom:64px}
 .draft-where{flex-wrap:wrap}
 .draft-where .pickmap{font-size:12.5px;white-space:nowrap}
 .antcard .job .hill{display:inline}
+/* Refold (Tamsin's protein idea) */
+.qmap .node.pocket .ring{opacity:.9;stroke:#e8b04a;stroke-width:2;stroke-dasharray:3 4;animation:pocketspin 18s linear infinite}
+.qmap .node.pocket .halo{opacity:.55}
+.qmap .node.pocket .lbl{fill:#9a6a12}
+@keyframes pocketspin{to{transform:rotate(360deg)}}
+.qmap .node.opened .ring{opacity:.95;stroke:#e8b04a;stroke-width:3}
+.qmap .node.opened .halo{opacity:.8}
+.qfold .foldpick.on{border-color:#e0b25a;background:#fff6e0}
+.qfold .note{font-size:13px;color:#5d7177;margin-top:10px}
+.qfold .edit-btns{margin-top:12px}
+@media (prefers-reduced-motion:reduce){.qmap .node.pocket .ring{animation:none}}

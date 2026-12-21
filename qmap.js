@@ -713,6 +713,7 @@
     var e = reduce ? 1 : (t < slowCamUntil ? .03 : .12); // the opening glide is slower
     cam.x += (goal.x - cam.x) * e; cam.y += (goal.y - cam.y) * e; cam.k += (goal.k - cam.k) * e;
     world.setAttribute("transform", "translate(" + W / 2 + " " + H / 2 + ") scale(" + cam.k + ") translate(" + -cam.x + " " + -cam.y + ")");
+    foldTick(t);
     nodes.forEach(function (n) {
       if (n.grow < 1) n.grow = Math.min(1, n.grow + .03);
       var ease = 1 - Math.pow(1 - n.grow, 3);
@@ -739,7 +740,7 @@
         var u = 1 - s;
         var x = u * u * a.x + 2 * u * s * q.cx + s * s * b.x, y = u * u * a.y + 2 * u * s * q.cy + s * s * b.y;
         var fade = Math.min(1, Math.sin(s * Math.PI) * 3);
-        if (b.bud && !b.open) { bd.c.setAttribute("opacity", "0"); return; }
+        if ((b.bud && !b.open) || b.hideAnts) { bd.c.setAttribute("opacity", "0"); return; }
         if (bd.hold) { holdWiggle(bd); return; }
         bd.x = x; bd.y = y;
         if (bd.ant) {
@@ -1435,7 +1436,7 @@
       li.classList.toggle("off", !cb.checked);
       cb.addEventListener("change", function () { st.off = !cb.checked; li.classList.toggle("off", !cb.checked); });
       var it = { d: d, cb: cb, ta: ta, li: li, where: where };
-      var hide = h("button", "more not-map", "Not for the map"); hide.type = "button";
+      var hide = h("button", "more not-map", "Remove"); hide.type = "button";
       hide.addEventListener("click", function () { dismiss([it]); });
       li.appendChild(hide);
       items.push(it);
@@ -2274,6 +2275,126 @@
   function lensGlow() {
     var on = netFlipped();
     nodes.forEach(function (n) { if (n.g && n.data && n.data.lens) n.g.classList.toggle("lensflip", on.indexOf(n.data.lens) >= 0); });
+    refold();
+  }
+
+  /* ---------- Refold (Tamsin, Dec 21) ----------
+     Her picture: a protein, which a few changes in its DNA can refold into a
+     whole new lock-and-key shape. Here the few changes are the three inherited
+     beliefs. Flip one and every statement that leans on it lifts off its topic
+     and folds into a new pocket named for the living alternative (her words,
+     from the source brief). Flip all three and the whole map takes a new shape
+     around an opened center. Flip back to unfold. Same switches as Flip the
+     network (qmap:net as0..as2), so flipping there refolds the map too. */
+  var FOLDS = [
+    { id: "perfectibility", a: "Perfectibility", b: "Possibility", gb: "Unique capacities unfold in particular places.", ask: "Who decides what better means?", ang: -36 },
+    { id: "human-flaw", a: "Human Flaw", b: "Human Potential", gb: "Capacities emerge in developmental conditions.", ask: "What conditions cultivate our different capacities?", ang: 84 },
+    { id: "separation", a: "Separation", b: "Belonging", gb: "We participate in nested living systems.", ask: "What are we part of, and what sustains us?", ang: 204 }
+  ];
+  var pockets = null, foldT0 = 0, FOLD_MS = 2600;
+  function lensed(id) { return nodes.filter(function (n) { return n.kind === "q" && n.data.lens === id; }); }
+  function makePockets() {
+    var R = 0;
+    nodes.forEach(function (n) { if (n.kind === "q" && !n.bud) R = Math.max(R, Math.hypot(n.x0, n.y0)); });
+    pockets = FOLDS.map(function (f) {
+      var a = rad(f.ang), r = R * .78;
+      var qs = lensed(f.id);
+      var pn = addNode({ id: "p:" + f.id, kind: "branch", x0: Math.cos(a) * r, y0: Math.sin(a) * r * .9, r: 15, color: "#c9962c",
+        label: f.b, short: f.b, parent: center, pf: f,
+        data: { id: "fold-" + f.id, title: f.b, blurb: "Refolded from " + f.a + ". " + f.gb + " " + f.ask, questions: qs.map(function (q) { return q.data; }) } });
+      pn.g.classList.add("pocket");
+      pn.edge = addEdge(center, pn);
+      // where each statement sits once folded: fanned out around its new pocket
+      var out = Math.atan2(pn.y0, pn.x0), n = qs.length, spread = Math.min(rad(30), rad(230) / Math.max(1, n));
+      qs.forEach(function (q, i) {
+        var qa = out + (i - (n - 1) / 2) * spread, d = 150 + (i % 2) * 60;
+        q.fold = { pn: pn, tx: pn.x0 + Math.cos(qa) * d - q.x0, ty: pn.y0 + Math.sin(qa) * d * .9 - q.y0, dx: 0, dy: 0, from: 0, to: 0,
+          home: q.parent, edge: edges.filter(function (e) { return e.b === q && e.a === q.parent; })[0] };
+      });
+      return pn;
+    });
+  }
+  function refold(instant) {
+    var on = netFlipped();
+    if (!pockets) { if (!on.length) return; makePockets(); }
+    var all = on.length === FOLDS.length;
+    host.classList.toggle("refolded", on.length > 0);
+    center.g.classList.toggle("opened", all);
+    pockets.forEach(function (pn) {
+      var f = pn.pf, want = on.indexOf(f.id) >= 0;
+      pn.pfOn = want;
+      lensed(f.id).forEach(function (q) {
+        var F = q.fold; if (!F) return;
+        var cur = F.from + (F.to - F.from) * foldEase((performance.now() - foldT0) / FOLD_MS);
+        F.from = instant ? (want ? 1 : 0) : cur; F.to = want ? 1 : 0;
+        // the statement belongs to its pocket while folded (breadcrumbs, trails, ants)
+        q.parent = want ? pn : F.home;
+        if (F.edge) F.edge.a = want ? pn : F.home;
+      });
+    });
+    foldT0 = instant ? -1e9 : performance.now();
+  }
+  function underQ(c, q) { var r = c.parent; for (var i = 0; r && i < 30; i++) { if (r === q) return true; if (r.kind === "q" || r.kind === "branch" || r.kind === "center") return false; r = r.parent; } return false; }
+  function foldEase(u) { u = Math.max(0, Math.min(1, u)); return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
+  // each frame: glide folded statements (with all their replies) toward their pocket
+  function foldTick(t) {
+    if (!pockets) return;
+    var u = foldEase((t - foldT0) / FOLD_MS);
+    pockets.forEach(function (pn) {
+      var show = pn.pfOn || (u < 1 && lensed(pn.pf.id).some(function (q) { return q.fold && q.fold.from > 0; }));
+      pn.g.style.display = show ? "" : "none"; pn.edge.p.style.display = show ? "" : "none"; pn.hideAnts = !show;
+      lensed(pn.pf.id).forEach(function (q) {
+        var F = q.fold; if (!F) return;
+        var m = F.from + (F.to - F.from) * u, nx = F.tx * m, ny = F.ty * m, ddx = nx - F.dx, ddy = ny - F.dy;
+        if (!ddx && !ddy) return;
+        F.dx = nx; F.dy = ny;
+        nodes.forEach(function (c) { if (c === q || c.root === q || c.realm === q || underQ(c, q)) { c.x0 += ddx; c.y0 += ddy; } });
+      });
+    });
+  }
+  // the control: a small card with Tamsin's three folds
+  var foldCard = h("div", "qstart qfold"); foldCard.hidden = true; host.appendChild(foldCard);
+  foldCard.addEventListener("click", function (e) { if (e.target === foldCard) foldCard.hidden = true; });
+  function setFold(ids) {
+    var st = {}; try { st = JSON.parse(localStorage.getItem("qmap:net") || "{}"); } catch (e) {}
+    FOLDS.forEach(function (f, i) { st["as" + i] = ids.indexOf(f.id) >= 0; });
+    try { localStorage.setItem("qmap:net", JSON.stringify(st)); } catch (e) {}
+    lensGlow();
+    // pull back so the whole new shape is in view while it moves
+    if (selected) closePanel();
+    var B = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+    nodes.forEach(function (n) { if ((n.kind === "q" && !n.bud) || n.kind === "branch") { var x = n.x0 + (n.fold ? n.fold.tx * n.fold.to - n.fold.dx : 0), y = n.y0 + (n.fold ? n.fold.ty * n.fold.to - n.fold.dy : 0); if (n.g.style.display === "none" && !(n.fold || n.foldOn)) return; B.x0 = Math.min(B.x0, x); B.x1 = Math.max(B.x1, x); B.y0 = Math.min(B.y0, y); B.y1 = Math.max(B.y1, y); } });
+    var k = Math.max(.3, Math.min(1, Math.min(W / (B.x1 - B.x0 + 260), (H - 120) / (B.y1 - B.y0 + 160))));
+    goal = { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2, k: k }; userMoved = true;
+  }
+  function showFoldCard() {
+    foldCard.textContent = "";
+    var card = h("div", "card"), on = netFlipped();
+    card.appendChild(h("span", "eyebrow", "Refold the map \u00b7 Tamsin\u2019s idea"));
+    card.appendChild(h("h2", null, "A few changes, a whole new shape"));
+    card.appendChild(h("p", null, "A protein can refold into a completely new shape from just a few changes in its DNA. These three inherited beliefs are the few changes. Flip one and watch every statement that leans on it move."));
+    FOLDS.forEach(function (f) {
+      var isOn = on.indexOf(f.id) >= 0, n = lensed(f.id).length;
+      var b = h("button", "pathpick foldpick" + (isOn ? " on" : "")); b.type = "button";
+      b.setAttribute("aria-pressed", String(isOn));
+      b.appendChild(h("b", null, isOn ? f.b + " \u21a9 back to " + f.a : f.a + " \u2192 " + f.b));
+      b.appendChild(h("span", null, (isOn ? "Folded: " : "Moves " + n + " statements. ") + f.ask));
+      b.addEventListener("click", function () {
+        var now = netFlipped(), i = now.indexOf(f.id);
+        if (i >= 0) now.splice(i, 1); else now.push(f.id);
+        foldCard.hidden = true; setFold(now);
+      });
+      card.appendChild(b);
+    });
+    var all = on.length === FOLDS.length, ab = h("button", "btn", all ? "Unfold everything" : "Flip all three");
+    ab.type = "button";
+    ab.addEventListener("click", function () { foldCard.hidden = true; setFold(all ? [] : FOLDS.map(function (f) { return f.id; })); });
+    var row = h("div", "edit-btns"); row.appendChild(ab);
+    var no = h("button", "btn ghost", "Close"); no.type = "button"; no.addEventListener("click", function () { foldCard.hidden = true; });
+    row.appendChild(no); card.appendChild(row);
+    card.appendChild(h("p", "note", "Nothing is lost: replies travel with their statements, and flipping back folds everything home. Flipping a belief in Flip the network does the same."));
+    foldCard.appendChild(card); foldCard.hidden = false;
+    if (selected) closePanel();
   }
   try { var saved = JSON.parse(localStorage.getItem("qmap:path") || "null"); if (saved) { var sp = PATHS.filter(function (x) { return x.id === saved.id; })[0]; if (sp) tour = { p: sp, i: Math.min(saved.i, sp.steps.length - 1) }; } } catch (e) {}
 
@@ -2283,10 +2404,13 @@
   var netBtn = h("button", "startbtn netbtn", "\u21c4 Flip the network"); netBtn.type = "button";
   netBtn.addEventListener("click", function () { openNet(); });
   if (qhead) qhead.appendChild(netBtn);
+  var foldBtn = h("button", "startbtn foldbtn", "\u2738 Refold"); foldBtn.type = "button";
+  foldBtn.addEventListener("click", showFoldCard);
   // One quiet toolbar under the title (Chipper's idea): Start here, Flip the network and the map
   // controls all sit together as slim links, instead of bubbles floating over the map.
   var toolBar = document.querySelector(".qtools");
   if (qhead && toolBar) {
+    toolBar.insertBefore(foldBtn, toolBar.firstChild);
     toolBar.insertBefore(netBtn, toolBar.firstChild);
     toolBar.insertBefore(startBtn, toolBar.firstChild);
     var sb = qhead.querySelector(".qsearch");
@@ -2554,7 +2678,7 @@
   }
   var known = localStorage.getItem("qmap:name");
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
-  lensGlow();
+  lensGlow(); refold(true);
   store.list().then(function (rs) { ingest(rs, false); return store.links().then(ingestLinks, function () {}); })
     .catch(function () { modeEl.hidden = false; modeEl.textContent = "Couldn\u2019t load replies right now"; })
     .then(openFromHash)
