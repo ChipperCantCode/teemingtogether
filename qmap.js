@@ -494,18 +494,42 @@
   /* Near the screen edge a label flips to the other side of its node, so
      when you zoom in on a phone it reads "how we organize" instead of "how we or". */
   var fc = 0;
+  var RANK = { branch: 0, q: 1, fq: 2, ans: 3 };
   function keepLabelsOnScreen() {
-    var pad = 8;
+    var pad = 8, k = cam.k;
+    // zoomed in, labels keep their on-screen size while the nodes spread apart,
+    // so zooming always makes room instead of just making the overlap bigger
+    var base = Math.min(1, home.k || 1), s = k > base ? Math.pow(base / k, .85) : 1;
+    var list = [];
     nodes.forEach(function (n) {
       if (!n.lbl) return;
-      if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
-      var sx = W / 2 + (n.x - cam.x) * cam.k, gap = (n.r + 11) * cam.k, w = n.lw * cam.k;
+      if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); n.fs = parseFloat(getComputedStyle(n.lbl).fontSize) || 18; } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
+      if (n.ls == null || Math.abs(n.ls - s) > .004) { n.ls = s; n.lbl.setAttribute("transform", s === 1 ? "" : "scale(" + s.toFixed(3) + ")"); n.flip = 0; }
+      var sx = W / 2 + (n.x - cam.x) * k, sy = H / 2 + (n.y - cam.y) * k, gap = (n.r + 11) * k, w = n.lw * s * k;
       var roomR = W - pad - (sx + gap), roomL = sx - gap - pad;
       var want = n.side > 0 ? (w <= roomR || roomR >= roomL ? 1 : -1) : (w <= roomL || roomL >= roomR ? -1 : 1);
-      if (want === (n.flip || n.side)) return;
-      n.flip = want;
-      n.lbl.setAttribute("text-anchor", want > 0 ? "start" : "end");
-      n.lbl.setAttribute("x", want * (n.r + 11));
+      if (want !== n.flip) {
+        n.flip = want;
+        n.lbl.setAttribute("text-anchor", want > 0 ? "start" : "end");
+        n.lbl.setAttribute("x", (want * (n.r + 11) / s).toFixed(1));
+      }
+      if (n.bud && !n.open) { n.lbl.classList.remove("lblhide"); return; }
+      var hgt = n.fs * s * k, x0 = want > 0 ? sx + gap : sx - gap - w;
+      list.push({ n: n, x0: x0 - 3, x1: x0 + w + 3, y0: sy - hgt * .75, y1: sy + hgt * .45,
+        p: (n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n))) ? -1 : (RANK[n.kind] != null ? RANK[n.kind] : 4) });
+    });
+    // where two labels would sit on top of each other, the more important one
+    // shows and the other waits until you zoom in far enough to make room
+    list.sort(function (a, b) { return a.p - b.p; });
+    var placed = [];
+    list.forEach(function (L) {
+      var off = L.x1 < 0 || L.x0 > W || L.y1 < 0 || L.y0 > H, hit = false;
+      if (!off) for (var i = 0; i < placed.length; i++) {
+        var P = placed[i];
+        if (L.x0 < P.x1 && L.x1 > P.x0 && L.y0 < P.y1 && L.y1 > P.y0) { hit = true; break; }
+      }
+      if (!hit && !off) placed.push(L);
+      L.n.lbl.classList.toggle("lblhide", hit);
     });
   }
 
@@ -530,7 +554,7 @@
     var ids = Object.keys(pts);
     if (pinch && ids.length === 2) {
       var A = pts[ids[0]], B = pts[ids[1]];
-      goal.k = cam.k = Math.max(.3, Math.min(2.6, pinch.k * Math.hypot(A.x - B.x, A.y - B.y) / pinch.d));
+      goal.k = cam.k = Math.max(.3, Math.min(8, pinch.k * Math.hypot(A.x - B.x, A.y - B.y) / pinch.d));
       return;
     }
     if (linking) { linkMove(e); return; }
@@ -558,7 +582,7 @@
     e.preventDefault();
     var r = svg.getBoundingClientRect(), mx = e.clientX - r.left - W / 2, my = e.clientY - r.top - H / 2;
     var wx = goal.x + mx / goal.k, wy = goal.y + my / goal.k;
-    var k = Math.max(.3, Math.min(2.6, goal.k * Math.exp(-e.deltaY * .0016)));
+    var k = Math.max(.3, Math.min(8, goal.k * Math.exp(-e.deltaY * .0016)));
     goal = { x: wx - mx / k, y: wy - my / k, k: k };
   }, { passive: false });
 

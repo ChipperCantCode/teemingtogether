@@ -417,3 +417,5 @@ body.hosting .helpbtn{bottom:64px}
 .qpanel .hostbox{margin:14px 0;padding:12px 14px;border:1px dashed #c7891b;border-radius:14px;background:#fffaf0;display:flex;flex-direction:column;gap:8px}
 .qpanel .hostbox input{font:inherit;font-size:15px;padding:8px 10px;border:1px solid rgba(29,78,92,.2);border-radius:10px}
 @media (max-width:700px){.qspot{top:auto;bottom:124px;max-width:calc(100% - 24px)}}
+.qmap .lbl{transition:opacity .35s}
+.qmap .lbl.lblhide{opacity:0}
