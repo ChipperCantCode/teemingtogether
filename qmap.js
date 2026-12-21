@@ -1170,7 +1170,7 @@
       up.type = "button"; up.addEventListener("click", function () { select(n.parent, true); });
       on.appendChild(up);
       inner.appendChild(on);
-      if (r.source) inner.appendChild(origin(r));
+      if (r.source || r.origin) inner.appendChild(origin(r));
     } else if (n.isFlip) flipThreadHead(n);
     else inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
     if (isAns) { /* header done above */ } else if (isRoot) {
@@ -1185,7 +1185,7 @@
       by.appendChild(back);
       if (r.edited_at) by.appendChild(document.createTextNode(" (edited)"));
       inner.appendChild(by);
-      if (r.source) inner.appendChild(origin(r));
+      if (r.source || r.origin) inner.appendChild(origin(r));
       if (store.canEdit(r.id)) {
         var eb = h("button", "edit", "Edit your question");
         eb.type = "button";
@@ -1255,7 +1255,7 @@
       who.appendChild(h("span", null, ago(a.created_at) + (a.edited_at ? " \u00b7 edited" : "")));
       li.appendChild(who);
       if (a.body) li.appendChild(h("p", null, a.body));
-      if (a.source) li.appendChild(origin(a));
+      if (a.source || a.origin) li.appendChild(origin(a));
       if (a.geometry && GEO.on) li.appendChild(GEO.show(a.geometry));
       if (store.canEdit(a.id)) {
         var eb = h("button", "edit", "Edit");
