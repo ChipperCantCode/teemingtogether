@@ -67,6 +67,13 @@
     ant.appendChild(el("ellipse", { cx: "0", cy: "0", rx: "1.5", ry: "1", fill: "#3b2b22" }));
     ant.appendChild(el("circle", { cx: "2.5", cy: "0", r: "1.25", fill: "#3b2b22" }));
     d.appendChild(ant);
+    // the same ant with its legs wiggling, shown while someone presses and holds it
+    var wig = el("g", { id: "antwig" });
+    wig.appendChild(el("path", { "class": "wiglegs", d: "M-1 0L-2.6-2.7M-1 0L-2.6 2.7M0 0L-.2-3M0 0L-.2 3M1 0L2.5-2.5M1 0L2.5 2.5M3 -.6L4.6-2M3 .6L4.6 2", stroke: "#3b2b22", "stroke-width": ".55", fill: "none", "stroke-linecap": "round" }));
+    wig.appendChild(el("ellipse", { cx: "-3.3", cy: "0", rx: "2.5", ry: "1.75", fill: "#3b2b22" }));
+    wig.appendChild(el("ellipse", { cx: "0", cy: "0", rx: "1.5", ry: "1", fill: "#3b2b22" }));
+    wig.appendChild(el("circle", { cx: "2.5", cy: "0", r: "1.25", fill: "#3b2b22" }));
+    d.appendChild(wig);
     var leaf = el("g", { id: "leafant" });
     leaf.appendChild(el("use", { href: "#ant" }));
     leaf.appendChild(el("path", { d: "M2.2-1.2C3-6 8-7.5 10-6.5C8.5-3 5-1 2.2-1.2Z", fill: "#7fb236" }));
@@ -278,7 +285,24 @@
       nx: -(2 * u * (q.cy - a.y) + 2 * s * (b.y - q.cy)), ny: 2 * u * (q.cx - a.x) + 2 * s * (b.x - q.cx)
     };
   }
+  // where an ant has been: the hills it visited, newest last (kept short)
+  function remember(m, n) {
+    if (!n) return;
+    var v = m.visits || (m.visits = []);
+    if (v.length && v[v.length - 1].n === n) { v[v.length - 1].times++; return; }
+    v.push({ n: n, times: 1 }); if (v.length > 8) v.shift();
+  }
+  function nearestHill(x, y) {
+    var best = null, bd = 140;
+    nodes.forEach(function (n) {
+      if ((n.kind !== "q" && n.kind !== "fq" && n.kind !== "center") || n.hidden || (n.bud && !n.open)) return;
+      var d = Math.hypot(n.x - x, n.y - y); if (d < bd) { bd = d; best = n; }
+    });
+    return best;
+  }
   function put(a, x, y, ang, op) {
+    if (a.hold) return holdWiggle(a);
+    a.x = x; a.y = y; a.ang = ang;
     a.c.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + ang.toFixed(1) + ") scale(" + a.sc + ")");
     a.c.setAttribute("opacity", op == null ? ".9" : op.toFixed(2));
   }
@@ -319,7 +343,7 @@
   function carry(m, t) {
     var tt = t + m.off, cyc = Math.floor(tt / m.period), ph = (tt % m.period) / m.period;
     if (cyc !== m.c) {
-      if (m.next) { m.recent.push(m.ed); if (m.recent.length > 4) m.recent.shift(); m.ed = m.next.ed; m.rockS = m.next.s; m.next = null; }
+      if (m.next) { m.recent.push(m.ed); if (m.recent.length > 4) m.recent.shift(); m.ed = m.next.ed; m.rockS = m.next.s; m.next = null; remember(m, m.ed.b); }
       if (m.c != null && cyc % m.every === m.every - 1 && !reduce) m.next = pickSpot(m);
       m.c = cyc;
     }
@@ -366,70 +390,74 @@
 
   /* Enlightened ants (Inani's idea, Chipper's rule): enjoyable disagreement
      enlightens ants. Each time a question gathers another agree-and-disagree pair
-     (up to 3), an ant on a nearby trail glows gold and floats around the question
-     for about 25 seconds, then rises and settles as a tiny gold star in the sky
-     behind the map, so the floating never piles up. Stars stay, one per pair. */
-  var gStars = el("g", { "class": "zenstars" }); world.insertBefore(gStars, world.firstChild);
-  // enlightenment obscures a little: the glowing ant drifts over the labels in a warm haze
+     (up to 3), an ant on the trail into that question glows gold, lifts off and
+     floats around the question for about 25 seconds, then settles down and keeps
+     walking around that hill for good. The hill where it was enlightened is its
+     new home. (They used to rise into the sky as stars; Chipper: "I don't think
+     they should become stars. I think they should keep walking around.") */
+  // while it floats, the glowing ant drifts over the labels in a warm haze
   var gZen = el("g", { "class": "zenlayer" }); world.appendChild(gZen);
   var zenSeen = {}; try { zenSeen = JSON.parse(localStorage.getItem("qmap:zen") || "{}"); } catch (e) {}
-  var zenHave = {}, zenQueue = [], zenLive = 0, ZEN_LIFE = 25000, ZEN_RISE = 4500;
+  var zenHave = {}, zenQueue = [], zenLive = 0, zenWalkers = 0, ZEN_LIFE = 25000, ZEN_LAND = 3500, ZEN_MAX = 12;
   function zenLevel(n) {
     var a = 0, d = 0;
     (kids[n.id] || []).forEach(function (r) { if (r.kind !== "question") { if (r.stance === "agree") a++; if (r.stance === "disagree") d++; } });
     return Math.min(3, a, d);
-  }
-  function starSpot(n, k) {
-    var px = n.parent ? n.parent.x0 : 0, py = n.parent ? n.parent.y0 : 0;
-    var out = Math.atan2(n.y0 - py, n.x0 - px) + (k - 1) * .5;
-    return { x: n.x0 + Math.cos(out) * (58 + k * 9), y: n.y0 + Math.sin(out) * (58 + k * 9) };
-  }
-  function addStar(n, k) {
-    var p = starSpot(n, k);
-    var st = el("circle", { "class": "zenstar", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "1.7" });
-    st.style.animationDelay = (-Math.random() * 6).toFixed(2) + "s";
-    gStars.appendChild(st);
   }
   function syncZen() {
     nodes.forEach(function (n) {
       if (n.kind !== "q" && n.kind !== "fq") return;
       var lv = zenLevel(n), have = zenHave[n.id] || 0;
       for (var k = have; k < lv; k++) {
-        if (reduce || (zenSeen[n.id] || 0) > k) addStar(n, k);
+        // seen this one lift off before (or motion is reduced): it is already walking its hill
+        if (reduce || (zenSeen[n.id] || 0) > k) zenWalker(n, k);
         else zenQueue.push({ n: n, k: k });
       }
       zenHave[n.id] = Math.max(have, lv);
     });
+  }
+  function zenWalker(n, k) {
+    if (zenWalkers >= ZEN_MAX) return;
+    zenWalkers++;
+    crew.push({ kind: "zen", n: n, k: k, a: antUse("#zenant", 1.25), walk: true, ph: k * 2.1 + Math.random(), lx: n.x, ly: n.y });
   }
   function zenStart(t) {
     var z = zenQueue.shift(), n = z.n;
     // a nearby ant: one on the trail leading into this question
     var ed = trails.filter(function (e) { return e.b === n; })[0];
     var p = ed ? onTrail(ed, .8) : { x: n.x + 20, y: n.y };
-    zenLive++;
+    zenLive++; zenWalkers++;
     var za = antUse("#zenant", 1.5); gZen.appendChild(za.c);   // floats above the labels
     crew.push({ kind: "zen", n: n, k: z.k, a: za, t0: t, sx: p.x, sy: p.y, ph: Math.random() * 6.3, lx: p.x, ly: p.y });
   }
   function zenFrame(m, t) {
-    var age = t - m.t0, n = m.n, x, y, sc = 1.5, op = .95;
-    if (age < ZEN_LIFE) {
+    var n = m.n, x, y, sc = 1.5, op = .95;
+    if (m.walk) {
+      // walks slow loops around its home hill, a little farther out for each pair
+      if (m.wt == null) m.wt = t;
+      var w = t - m.wt, R = 40 + m.k * 9 + Math.sin(w * .00031 + m.ph) * 9;
+      var th = m.ph + w * .00028 * (m.k % 2 ? -1 : 1);
+      x = n.x + Math.cos(th) * R; y = n.y + Math.sin(th) * R * .82;
+      sc = 1.25;
+      if (m.from) {
+        var l = Math.min(1, w / ZEN_LAND), le = l * l * (3 - 2 * l);
+        x = m.from.x + (x - m.from.x) * le; y = m.from.y + (y - m.from.y) * le; sc = 1.5 - .25 * le;
+        if (l >= 1) m.from = null;
+      }
+    } else {
+      var age = t - m.t0;
       // lifts off the trail, then floats in slow loops around the question
       var lift = Math.min(1, age / 2500), e = lift * lift * (3 - 2 * lift);
       var fx = n.x + Math.cos(age * .00055 + m.ph) * 34 + Math.sin(age * .0013) * 9;
       var fy = n.y + Math.sin(age * .0008 + m.ph) * 26 - 6 + Math.sin(age * .002) * 4;
       x = m.sx + (fx - m.sx) * e; y = m.sy + (fy - m.sy) * e;
       op = .95 * Math.min(1, age / 600);
-    } else {
-      var r = Math.min(1, (age - ZEN_LIFE) / ZEN_RISE), er = r * r * (3 - 2 * r), S = starSpot(n, m.k);
-      if (m.rx == null) { m.rx = m.lx; m.ry = m.ly; }
-      x = m.rx + (S.x - m.rx) * er; y = m.ry + (S.y - m.ry) * er - Math.sin(r * Math.PI) * 30;
-      sc = 1.5 - 1.2 * er; op = .95 * (1 - Math.max(0, (r - .75) / .25));
-      if (r >= 1) {
-        m.kind = "gone"; m.a.c.remove(); zenLive--;
-        addStar(n, m.k);
+      if (age >= ZEN_LIFE) {
+        // settles back down onto the ground and keeps walking this hill
+        m.walk = true; m.from = { x: m.lx, y: m.ly }; m.wt = t; zenLive--;
+        gBeads.appendChild(m.a.c);
         zenSeen[n.id] = Math.max(zenSeen[n.id] || 0, m.k + 1);
         try { localStorage.setItem("qmap:zen", JSON.stringify(zenSeen)); } catch (er2) {}
-        return;
       }
     }
     var ang = Math.atan2(y - m.ly, x - m.lx) * 180 / Math.PI;
@@ -447,7 +475,11 @@
     if (!trails.length || reduce) return;
     var replies = nodes.filter(function (n) { return n.kind === "ans" || n.kind === "fq"; }).length;
     var want = Math.min(5, 1 + Math.floor(replies / 10));
-    for (; wanderers < want; wanderers++) crew.push({ kind: "wander", a: antUse("#ant", 1.2), rest: 6000 + wanderers * 9000 + Math.random() * 15000, seed: Math.random() * 99 });
+    for (; wanderers < want; wanderers++) {
+      var lt = liveTrails();
+      // each scout belongs to one hill (a question): it sets off from there and comes back there
+      crew.push({ kind: "wander", a: antUse("#ant", 1.2), rest: 6000 + wanderers * 9000 + Math.random() * 15000, seed: Math.random() * 99, homeEd: lt[(wanderers * 5 + 3) % lt.length] });
+    }
   }
   syncWander();
   function mapBox() {
@@ -462,12 +494,12 @@
       if (beacons.length && !m.called) { m.rest = Math.min(m.rest, t + 300); m.called = true; }
       if (t < m.rest) return;
       // set off from a random trail, visit a few spots (a new reply first, if any), then go home
-      var tr = liveTrails(), ed = tr[Math.floor(Math.random() * tr.length)], p = onTrail(ed, .3 + Math.random() * .4);
+      var tr = liveTrails(), ed = m.homeEd || tr[Math.floor(Math.random() * tr.length)], p = onTrail(ed, .55 + Math.random() * .3);
       var B = mapBox(), goals = [];
       if (beacons.length) goals.push({ n: beacons.shift() });
       for (var i = goals.length; i < 2 + Math.floor(Math.random() * 3); i++) goals.push({ x: B.x0 - 60 + Math.random() * (B.x1 - B.x0 + 120), y: B.y0 - 60 + Math.random() * (B.y1 - B.y0 + 120) });
-      var home = tr[Math.floor(Math.random() * tr.length)];
-      goals.push({ home: home, s: .3 + Math.random() * .4 });
+      goals.push({ home: ed, s: .6 + Math.random() * .3 });
+      remember(m, ed.b);
       m.out = true; m.called = false; m.x = p.x; m.y = p.y; m.h = rad(p.ang); m.goals = goals; m.pause = 0; m.fade = 0;
     }
     var g = m.goals[0], gx, gy;
@@ -482,6 +514,7 @@
       return;
     }
     if (dist < 6) {
+      var seen = nearestHill(m.x, m.y); if (seen) remember(m, seen);
       m.goals.shift();
       if (!m.goals.length) { m.out = false; m.rest = t + 25000 + Math.random() * 35000; m.a.c.setAttribute("opacity", "0"); return; }
       m.pause = 700 + Math.random() * 1500;
@@ -653,12 +686,16 @@
   /* Opening view (Chipper's idea): the page opens on the whole map, then glides in
      to the middle, so newcomers start with the center and its nearest questions. */
   var userMoved = false, slowCamUntil = 0;
-  function introZoom() {
-    if (userMoved || selected || location.hash || list.classList.contains("open")) return;
+  // the center and its nearest questions; Center comes back here too (Chipper's ask)
+  function centerView() {
     var R = 200, top = W < 700 ? 70 : 90;            // world radius to show around the center
     var k = Math.min(W, H - top) / 2 / R;
     k = Math.max(home.k, Math.min(1.6, k));
-    goal = { x: 0, y: -(W < 700 ? 30 : 20) / k, k: k };
+    return { x: 0, y: -(W < 700 ? 30 : 20) / k, k: k };
+  }
+  function introZoom() {
+    if (userMoved || selected || location.hash || list.classList.contains("open")) return;
+    goal = centerView();
     slowCamUntil = performance.now() + 3500;
   }
   function fit() {
@@ -685,6 +722,7 @@
   function frame(t) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
+    if (following) followCam();
     var e = reduce ? 1 : (t < slowCamUntil ? .03 : .12); // the opening glide is slower
     cam.x += (goal.x - cam.x) * e; cam.y += (goal.y - cam.y) * e; cam.k += (goal.k - cam.k) * e;
     world.setAttribute("transform", "translate(" + W / 2 + " " + H / 2 + ") scale(" + cam.k + ") translate(" + -cam.x + " " + -cam.y + ")");
@@ -715,11 +753,14 @@
         var x = u * u * a.x + 2 * u * s * q.cx + s * s * b.x, y = u * u * a.y + 2 * u * s * q.cy + s * s * b.y;
         var fade = Math.min(1, Math.sin(s * Math.PI) * 3);
         if (b.bud && !b.open) { bd.c.setAttribute("opacity", "0"); return; }
+        if (bd.hold) { holdWiggle(bd); return; }
+        bd.x = x; bd.y = y;
         if (bd.ant) {
           var tx = 2 * u * (q.cx - a.x) + 2 * s * (b.x - q.cx), ty = 2 * u * (q.cy - a.y) + 2 * s * (b.y - q.cy);
           var ang = Math.atan2(ty, tx) * 180 / Math.PI + ((bd.dither ? dirFlip : bd.back) ? 180 : 0);
           // a little side-to-side wiggle as they walk
           var wig = reduce ? 0 : Math.sin(t * .02 + bd.off * 40) * 6;
+          bd.ang = ang + wig;
           bd.c.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + (ang + wig).toFixed(1) + ") scale(" + bd.sc + ")");
           bd.c.setAttribute("opacity", (.9 * fade).toFixed(2));
         } else {
@@ -813,6 +854,7 @@
     userMoved = true; slowCamUntil = 0;
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     var ids = Object.keys(pts);
+    if (ids.length === 1) startHold(e); else { endHold(); hold = null; }
     if (ids.length === 2) {
       var A = pts[ids[0]], B = pts[ids[1]];
       pinch = { d: Math.hypot(A.x - B.x, A.y - B.y), k: goal.k }; drag = null;
@@ -833,15 +875,164 @@
       return;
     }
     if (linking) { linkMove(e); return; }
+    if (hold && !hold.done && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) { endHold(); hold = null; }
     if (!drag) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; svg.classList.add("dragging"); }
+    if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; svg.classList.add("dragging"); stopFollow(); }
     if (drag.moved) { goal.x = cam.x = drag.cx - dx / cam.k; goal.y = cam.y = drag.cy - dy / cam.k; }
   });
+
+  /* ---------- meet an ant (a quiet easter egg) ----------
+     Chipper's idea: every question is an anthill with a queen you never see, and
+     every ant belongs to a hill. Hills grow with the conversation: the busier a
+     question, the more ants walk its trail, so the center is the biggest hill.
+     Press and hold an ant: it stops and wiggles its legs, and after two seconds
+     you meet it. Its card shows its home hill, where it has been, and a real ant
+     fact, and the map follows it. A normal tap still opens the nearest question. */
+  var ANTWHO = {
+    trail: ["Forager", "Walks the trail between its hill and the next one, carrying bits of leaf.", "Leafcutter ants don\u2019t eat the leaves they carry. They feed them to a fungus that they farm underground."],
+    dither: ["Forgetful forager", "Walks a little way, forgets why, and turns back. Tamsin says most ants are pretty bad at their jobs.", "In studies of some ant colonies, a sizeable share of the workers spent most of their time doing nothing at all."],
+    spin: ["Goes in circles", "Walks round and round next to its hill.", "Army ants that lose the trail can end up following each other in a circle until they\u2019re exhausted. It\u2019s called an ant mill."],
+    pace: ["Can\u2019t decide", "Paces back and forth on the trail into its hill and never quite gets anywhere.", "Ants find short paths together: shorter trails collect more scent, so more ants take them."],
+    mover: ["Rock mover", "Helps carry rocks toward the busier parts of the map.", "Many ants can carry things several times heavier than their own bodies."],
+    victim: ["Hard worker", "Carries a leaf home and keeps losing it to the thief behind the rock.", "A colony has no boss. The queen lays the eggs, and nobody gives orders."],
+    thief: ["Thief", "Hides behind the rock and steals leaves from the hard workers.", "Some ants really do steal food from other ants. Scientists call it kleptoparasitism."],
+    scout: ["Scout", "Leaves the trail to explore the map, then comes home to its hill.", "Ants smell with their antennae and know their nestmates by scent."],
+    zen: ["Enlightened", "Was enlightened here, where people both agreed and disagreed, and now glows as it walks this hill.", "Ant queens can live a long time: a black garden ant queen once lived almost 29 years in a lab."]
+  };
+  function antsNow() {
+    var out = [];
+    edges.forEach(function (e) {
+      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.dither ? "dither" : "trail", home: e.b.kind === "branch" ? center : e.b, e: e }); });
+    });
+    crew.forEach(function (m) {
+      if (m.kind === "spin") out.push({ a: m.a, who: "spin", home: m.n });
+      else if (m.kind === "pace") out.push({ a: m.a, who: "pace", home: m.ed.b });
+      else if (m.kind === "wander") out.push({ a: m.a, who: "scout", home: (m.homeEd || trails[0]).b, m: m });
+      else if (m.kind === "zen") out.push({ a: m.a, who: "zen", home: m.n });
+      else if (m.kind === "decoy" || m.kind === "heist") {
+        m.carriers.forEach(function (c) { out.push({ a: c, who: "mover", home: m.ed.b, m: m }); });
+        if (m.kind === "heist") { out.push({ a: m.victim, who: "victim", home: m.ed.b, m: m }); out.push({ a: m.thief, who: "thief", home: "rock", m: m }); }
+      }
+    });
+    return out;
+  }
+  function antShown(a) {
+    if (a.x == null || !a.c || a.c.style.display === "none" || !a.c.isConnected) return false;
+    var op = parseFloat(a.c.getAttribute("opacity")); return !(op < .3);
+  }
+  function antNear(sx, sy) {
+    var r = svg.getBoundingClientRect(), wx = cam.x + (sx - r.left - W / 2) / cam.k, wy = cam.y + (sy - r.top - H / 2) / cam.k;
+    var best = null, bd = 28 / cam.k;                 // a generous target: ants are small and busy
+    antsNow().forEach(function (it) {
+      if (!antShown(it.a)) return;
+      var d = Math.hypot(it.a.x - wx, it.a.y - wy);
+      if (d < bd) { bd = d; best = it; }
+    });
+    return best;
+  }
+
+  // press and hold: the ant stands still and wiggles its legs while a ring fills
+  var hold = null, HOLD_MS = 2000;
+  function holdWiggle(a) {
+    if (a.x == null) return;
+    var j = Math.sin(performance.now() * .045) * 5;
+    a.c.setAttribute("transform", "translate(" + a.x.toFixed(1) + " " + a.y.toFixed(1) + ") rotate(" + ((a.ang || 0) + j).toFixed(1) + ") scale(" + a.sc + ")");
+  }
+  function startHold(e) {
+    if (frozen || Object.keys(pts).length > 1) return;
+    if (e.target && e.target.__rock) return;          // the rocks keep their own taps (and the host door)
+    var it = antNear(e.clientX, e.clientY); if (!it) return;
+    var a = it.a;
+    hold = { it: it, x: e.clientX, y: e.clientY, href: a.c.getAttribute("href"), t0: performance.now() };
+    a.hold = true;
+    if (hold.href === "#ant" || hold.href === "#leafant") a.c.setAttribute("href", "#antwig");
+    var ring = el("circle", { "class": "holdring", r: (16 / cam.k).toFixed(2), cx: a.x.toFixed(1), cy: a.y.toFixed(1), "stroke-width": (2.2 / cam.k).toFixed(2), pathLength: "100" });
+    gZen.appendChild(ring); hold.ring = ring;
+    hold.timer = setTimeout(function () { var it2 = hold.it; endHold(); hold = { done: true }; followAnt(it2); }, HOLD_MS);
+  }
+  function endHold() {
+    if (!hold || hold.done) return;
+    clearTimeout(hold.timer);
+    var a = hold.it.a; a.hold = false;
+    if (hold.href) a.c.setAttribute("href", hold.href);
+    if (hold.ring) hold.ring.remove();
+  }
+
+  var following = null;
+  var antCard = h("div", "antcard"); antCard.hidden = true; antCard.setAttribute("aria-live", "polite"); host.appendChild(antCard);
+  function hillName(n) { return n === center ? Q.center.title : (n.short || n.label); }
+  function hillBtn(n, text) {
+    var b = h("button", "hill", text || hillName(n)); b.type = "button";
+    b.addEventListener("click", function () { stopFollow(); select(n); });
+    return b;
+  }
+  function drawAntCard(it) {
+    var W8 = ANTWHO[it.who], now = performance.now();
+    antCard.textContent = "";
+    var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Stop following this ant");
+    x.addEventListener("click", stopFollow);
+    antCard.appendChild(x);
+    antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + W8[0]));
+    antCard.appendChild(h("p", "job", W8[1]));
+    var home = h("p", "home");
+    if (it.home === "rock") home.textContent = "Home: behind the rock. No hill and no queen, just the rock.";
+    else {
+      var size = antsNow().filter(function (o) { return o.home === it.home; }).length;
+      home.appendChild(document.createTextNode("Home hill: "));
+      home.appendChild(hillBtn(it.home));
+      home.appendChild(document.createTextNode(size > 1 ? ". One of " + size + " ants from this hill; its queen stays inside, out of sight." : ". Its queen stays inside, out of sight."));
+    }
+    antCard.appendChild(home);
+    // where it has been
+    var hist = h("div", "been");
+    hist.appendChild(h("p", "lbl", "Where it\u2019s been"));
+    var ol = h("ol");
+    function line(n, note) { var li = h("li"); li.appendChild(hillBtn(n)); if (note) li.appendChild(document.createTextNode(" " + note)); ol.appendChild(li); }
+    if (it.e) {
+      var other = it.e.b.kind === "branch" ? it.e.b : it.e.a, bd = it.a;
+      line(it.home); line(other);
+      if (!bd.dither) {
+        var trips = Math.max(0, Math.floor(now * bd.sp + bd.off));
+        hist.appendChild(ol);
+        hist.appendChild(h("p", "note", "Back and forth between these two, " + trips + (trips === 1 ? " trip" : " trips") + " since you got here."));
+      } else { hist.appendChild(ol); hist.appendChild(h("p", "note", "Mostly forgets where it was going halfway.")); }
+    } else if (it.m && it.m.visits && it.m.visits.length) {
+      it.m.visits.slice().reverse().forEach(function (v) { line(v.n, v.times > 1 ? "(\u00d7" + v.times + ")" : ""); });
+      hist.appendChild(ol);
+      hist.appendChild(h("p", "note", "Newest first, since you got here."));
+    } else if (it.who === "thief" || it.who === "victim") {
+      var n2 = Math.max(0, Math.floor((now + (it.m.off || 0)) / it.m.period));
+      hist.appendChild(h("p", "note", it.who === "thief" ? "Has stolen " + n2 + (n2 === 1 ? " leaf" : " leaves") + " since you got here." : "Has lost " + n2 + (n2 === 1 ? " leaf" : " leaves") + " to the thief since you got here."));
+    } else {
+      hist.appendChild(h("p", "note", it.who === "mover" ? "Hasn\u2019t moved a rock yet since you got here." : it.who === "scout" ? "Resting inside its hill. It will go exploring soon." : "Hasn\u2019t left its hill."));
+    }
+    antCard.appendChild(hist);
+    antCard.appendChild(h("p", "fact", "Real ants: " + W8[2]));
+    antCard.hidden = false;
+  }
+  function followAnt(it) {
+    if (selected) closePanel();
+    following = it; userMoved = true; slowCamUntil = 0;
+    goal.k = Math.max(goal.k, W < 700 ? 1.4 : 1.6);
+    drawAntCard(it);
+  }
+  function stopFollow() { if (!following) return; following = null; antCard.hidden = true; }
+  function followCam() {
+    var a = following.a;
+    if (!antShown(a)) return;                         // resting inside its hill: wait for it
+    goal.x = a.x; goal.y = a.y + (W < 700 ? 120 / goal.k : 40 / goal.k);
+  }
   function up(e) {
     delete pts[e.pointerId];
     if (Object.keys(pts).length < 2) pinch = null;
     if (linking) { linkUp(e); drag = null; return; }
+    if (hold) {
+      // a finished hold already opened the ant; a long-ish press that let go early does nothing
+      var done = hold.done, held = performance.now() - (hold.t0 || 0);
+      endHold(); hold = null;
+      if (done || held > 350) { drag = null; svg.classList.remove("dragging"); return; }
+    }
     if (drag && !drag.moved && e.type === "pointerup") {
       var t = drag.target;
       if (t && t.__rock === "decoy") {
@@ -867,7 +1058,7 @@
   svg.addEventListener("pointerup", up);
   svg.addEventListener("pointercancel", up);
   svg.addEventListener("wheel", function (e) {
-    userMoved = true; slowCamUntil = 0;
+    userMoved = true; slowCamUntil = 0; stopFollow();
     e.preventDefault();
     var r = svg.getBoundingClientRect(), mx = e.clientX - r.left - W / 2, my = e.clientY - r.top - H / 2;
     var wx = goal.x + mx / goal.k, wy = goal.y + my / goal.k;
@@ -881,7 +1072,7 @@
     var was = selected;
     if (selected) selected.g.classList.remove("sel");
     selected = null; highlight = null;
-    // stay zoomed in right where you were; only "Center" goes back to the whole map
+    // stay zoomed in right where you were; "Center" goes back to the center view
     if (goHome === true || !was) goal = Object.assign({}, home);
     else goal = { x: was.x0, y: was.y0, k: goal.k };
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -890,10 +1081,11 @@
   closeBtn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); closePanel(); });
   // some phone browsers swallow the click after a touch; close on touchend too
   closeBtn.addEventListener("touchend", function (e) { e.preventDefault(); closePanel(); }, { passive: false });
-  document.getElementById("btnHome").addEventListener("click", function () { if (selected) closePanel(true); else goal = Object.assign({}, home); });
+  document.getElementById("btnHome").addEventListener("click", function () { stopFollow(); if (selected) closePanel(); goal = centerView(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (list.classList.contains("open")) toggleList(false); else closePanel(); } });
 
   function select(n, own) {
+    stopFollow();
     if (n.bud && !n.open) openBud(n, true);
     if (n.kind === "ans" && !own && !(kids[n.id] || []).length) { highlight = n; n = n.parent; } else highlight = null;
     if (selected) selected.g.classList.remove("sel");
