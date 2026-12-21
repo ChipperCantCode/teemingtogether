@@ -573,35 +573,56 @@
   /* Near the screen edge a label flips to the other side of its node, so
      when you zoom in on a phone it reads "how we organize" instead of "how we or". */
   var fc = 0;
-  var RANK = { branch: 0, q: 1, fq: 2, ans: 3 };
+  /* Label sizes are relative, like headings on a page. Whatever is the most
+     important thing on screen reads as the big heading, the level below it as
+     the next size down, and so on. Zoom into one statement's corner of the map
+     and that statement becomes the heading, its follow-ups the subheadings,
+     as if it were the center. (Chipper: "really, is there a center?") */
+  var HSIZE = [22, 19, 16, 14];
+  function rankOf(n) {
+    if (n.kind === "branch") return 0;
+    if (n.kind === "fq" && n.big) return 0;          // big questions off the center, like "How would nature do it?"
+    if (n.kind === "q" || n.isFlip) return 1;
+    if (n.kind === "fq") return 2;
+    return 3;
+  }
   function keepLabelsOnScreen() {
     var pad = 8, k = cam.k;
-    // zoomed in, labels keep their on-screen size while the nodes spread apart,
-    // so zooming always makes room instead of just making the overlap bigger
-    // labels grow with zoom until they reach their natural size, then hold it
-    var s = k > 1 ? 1 / k : 1;
-    // level of detail: the main labels first; follow-ups and seeds as you zoom in
     var deep = k / (home.k || 1);
     host.classList.toggle("zoomdeep", deep >= 1.8);
+    // the most important thing on screen sets the heading level
+    var focus = 3;
+    nodes.forEach(function (n) {
+      if (!n.lbl || n.hidden || (n.bud && !n.open && deep < 1.8)) return;
+      var sx = W / 2 + (n.x - cam.x) * k, sy = H / 2 + (n.y - cam.y) * k;
+      if (sx > 0 && sx < W && sy > 0 && sy < H) focus = Math.min(focus, rankOf(n));
+    });
+    var grow = Math.min(1, Math.max(.72, k * 1.4));           // home view stays readable on phones
     var list = [];
     nodes.forEach(function (n) {
       if (!n.lbl || n.hidden) return;
       if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); n.fs = parseFloat(getComputedStyle(n.lbl).fontSize) || 18; } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
-      if (n.ls == null || Math.abs(n.ls - s) > .004) { n.ls = s; n.lbl.setAttribute("transform", s === 1 ? "" : "scale(" + s.toFixed(3) + ")"); n.flip = 0; }
-      var sx = W / 2 + (n.x - cam.x) * k, sy = H / 2 + (n.y - cam.y) * k, gap = (n.r + 11) * k, w = n.lw * s * k;
+      var gs = n.bud && !n.open ? .42 : 1;                       // closed seeds are drawn at 42%
+      var rel = Math.max(0, Math.min(3, rankOf(n) - focus));
+      var px = HSIZE[rel] * grow;                                 // on-screen font size
+      var ls = px / (n.fs * k * gs);                              // label scale inside its node
+      if (n.ls == null || Math.abs(n.ls - ls) / ls > .03) { n.ls = ls; n.lbl.setAttribute("transform", "scale(" + ls.toFixed(3) + ")"); n.flip = 0; }
+      ls = n.ls;
+      var sx = W / 2 + (n.x - cam.x) * k, sy = H / 2 + (n.y - cam.y) * k, gap = (n.r + 11) * k * gs, w = n.lw * ls * k * gs;
       var roomR = W - pad - (sx + gap), roomL = sx - gap - pad;
       var want = n.side > 0 ? (w <= roomR || roomR >= roomL ? 1 : -1) : (w <= roomL || roomL >= roomR ? -1 : 1);
       if (want !== n.flip) {
         n.flip = want;
         n.lbl.setAttribute("text-anchor", want > 0 ? "start" : "end");
-        n.lbl.setAttribute("x", (want * (n.r + 11) / s).toFixed(1));
+        n.lbl.setAttribute("x", (want * (n.r + 11) / ls).toFixed(1));
       }
       var nearSel = n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n));
       if (n.bud && !n.open && deep < 1.8) { n.lbl.classList.remove("lblhide"); return; }
-      if (!nearSel && !n.isFlip && (n.kind === "fq" || n.kind === "ans") && deep < 1.6) { n.lbl.classList.add("lblhide"); return; }
-      var hgt = n.fs * s * k, x0 = want > 0 ? sx + gap : sx - gap - w;
+      // level of detail: two levels below the heading show at first, deeper ones as you zoom in
+      if (!nearSel && !n.isFlip && rel >= 2 && deep < 1.6 && (n.kind === "fq" || n.kind === "ans")) { n.lbl.classList.add("lblhide"); return; }
+      var hgt = px, x0 = want > 0 ? sx + gap : sx - gap - w;
       list.push({ n: n, x0: x0 - 3, x1: x0 + w + 3, y0: sy - hgt * .75, y1: sy + hgt * .45,
-        p: nearSel ? -1 : n.isFlip ? .5 : (RANK[n.kind] != null ? RANK[n.kind] : 4) });
+        p: nearSel ? -1 : rankOf(n) + (n.isFlip ? -.5 : 0) });
     });
     // where two labels would sit on top of each other, the more important one
     // shows and the other waits until you zoom in far enough to make room
