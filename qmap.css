@@ -637,3 +637,14 @@ body.hosting .helpbtn{bottom:64px}
 .draft-group{margin:14px 0 4px;font:600 11.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#9a6a12}
 .draft-where{display:flex;align-items:center;gap:6px;margin:6px 0 2px;font-size:13px;color:#55707a}
 .draft-where select{flex:1;min-width:0;font:14px var(--font);color:var(--ink);border:1px solid rgba(29,78,92,.2);border-radius:10px;padding:6px 8px;background:#fff}
+/* "Pick on the map" for an inbox idea */
+.qpick{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:31;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:min(560px,calc(100% - 24px));background:#fffaf0;border:1px solid #e0b25a;border-radius:16px;padding:10px 14px;box-shadow:0 12px 28px -14px rgba(160,110,20,.55)}
+.qpick[hidden]{display:none}
+.qpick .eyebrow{flex-basis:100%;font:500 10.5px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#b07a1a}
+.qpick b{flex-basis:100%;font-size:15px;color:var(--ink)}
+.qpick .note{flex-basis:100%;font-size:13px;color:#5d7177}
+.qpick .btn{padding:6px 14px;font-size:13.5px;margin-left:auto}
+.qmap.picking .qtools,.qmap.picking .callpill,.qmap.picking .qhead,.qmap.picking .qhint{visibility:hidden}
+.draft-where{flex-wrap:wrap}
+.draft-where .pickmap{font-size:12.5px;white-space:nowrap}
+.antcard .job .hill{display:inline}
