@@ -118,6 +118,7 @@
       else { t.setAttribute("text-anchor", side > 0 ? "start" : "end"); t.setAttribute("x", side * (n.r + 11)); t.setAttribute("y", 5); }
       t.textContent = n.short || n.label;
       g.appendChild(t);
+      if (n.kind !== "center") { n.lbl = t; n.side = side || 1; n.flip = 0; }
       g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(n); } });
     } else {
       var c = el("circle", { r: n.r, fill: n.color, "fill-opacity": ".85" });
@@ -458,6 +459,24 @@
       });
     });
     crewFrame(t);
+    if (!(fc++ % 8)) keepLabelsOnScreen();
+  }
+  /* Near the screen edge a label flips to the other side of its node, so
+     when you zoom in on a phone it reads "how we organize" instead of "how we or". */
+  var fc = 0;
+  function keepLabelsOnScreen() {
+    var pad = 8;
+    nodes.forEach(function (n) {
+      if (!n.lbl) return;
+      if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
+      var sx = W / 2 + (n.x - cam.x) * cam.k, gap = (n.r + 11) * cam.k, w = n.lw * cam.k;
+      var roomR = W - pad - (sx + gap), roomL = sx - gap - pad;
+      var want = n.side > 0 ? (w <= roomR || roomR >= roomL ? 1 : -1) : (w <= roomL || roomL >= roomR ? -1 : 1);
+      if (want === (n.flip || n.side)) return;
+      n.flip = want;
+      n.lbl.setAttribute("text-anchor", want > 0 ? "start" : "end");
+      n.lbl.setAttribute("x", want * (n.r + 11));
+    });
   }
 
   /* ---------- pan, zoom, tap ---------- */
