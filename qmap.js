@@ -133,21 +133,66 @@
     gEdges.appendChild(p);
     var e = { a: a, b: b, p: p, bend: (Math.random() - .5) * .45, beads: [] };
     var nb = { branch: 4, q: 3, fq: 2, ans: 1 }[b.kind];
-    for (var i = 0; i < nb; i++) {
-      var bd = { off: i / nb + Math.random() * .12, sp: .000045 + Math.random() * .00003, back: i % 2 === 1 };
-      if (b.kind === "ans") {
-        bd.c = el("circle", { r: 1.8, fill: b.color });
-      } else {
-        // ants: those heading out along big trails carry a leaf
-        var sc = { branch: 1.7, q: 1.3, fq: 1.05 }[b.kind];
-        bd.c = el("use", { href: !bd.back && b.kind !== "fq" ? "#leafant" : "#ant" });
-        bd.sc = sc; bd.ant = true;
-      }
-      gBeads.appendChild(bd.c);
-      e.beads.push(bd);
-    }
+    e.w0 = w;
+    for (var i = 0; i < nb; i++) addBead(e, i / nb + Math.random() * .12, i % 2 === 1);
     edges.push(e);
     return e;
+  }
+  function addBead(e, off, back) {
+    var b = e.b;
+    var bd = { off: off, sp: .000045 + Math.random() * .00003, back: back };
+    if (b.kind === "ans") {
+      bd.c = el("circle", { r: 1.8, fill: b.color });
+    } else {
+      // ants: those heading out along big trails carry a leaf
+      var sc = { branch: 1.7, q: 1.3, fq: 1.05 }[b.kind];
+      bd.c = el("use", { href: !bd.back && b.kind !== "fq" ? "#leafant" : "#ant" });
+      bd.sc = sc; bd.ant = true;
+    }
+    gBeads.appendChild(bd.c);
+    e.beads.push(bd);
+    return bd;
+  }
+
+  /* ---------- pheromone trails and mood rings ----------
+     Like real ant trails, a path gets stronger the more it is used: branches
+     leading to busy questions grow thicker and brighter and draw extra ants.
+     Each question also wears a thin ring split by how people answered:
+     agree, disagree, it depends. */
+  var MOOD = ["agree", "depends", "disagree"];
+  function heat() {
+    edges.forEach(function (e) {
+      if (e.b.kind !== "branch" && e.b.kind !== "q" && e.b.kind !== "fq") return;
+      var c = e.b.kind === "branch"
+        ? e.b.data.questions.reduce(function (s, q) { return s + countAll("q:" + q.id); }, 0)
+        : countAll(e.b.id);
+      var k = Math.min(1, Math.sqrt(c) / 4);          // 16+ replies = full strength
+      e.p.setAttribute("stroke-width", (e.w0 * (1 + 1.3 * k)).toFixed(2));
+      e.p.setAttribute("opacity", (.42 + .38 * k).toFixed(2));
+      var want = (e.extra || 0), goal = Math.min(e.b.kind === "fq" ? 2 : 5, Math.ceil(c / 2));
+      for (; want < goal; want++) addBead(e, Math.random(), want % 2 === 0);
+      e.extra = Math.max(want, e.extra || 0);
+    });
+    nodes.forEach(function (n) { if (n.kind === "q" || n.kind === "fq") mood(n); });
+  }
+  function mood(n) {
+    var c = { agree: 0, disagree: 0, depends: 0 }, tot = 0;
+    (kids[n.id] || []).forEach(function (r) { if (r.kind !== "question" && c[r.stance] != null) { c[r.stance]++; tot++; } });
+    if (n.moodG) { n.moodG.remove(); n.moodG = null; }
+    if (!tot) return;
+    var R = n.r + 4.5, C = 2 * Math.PI * R, at = 0, gap = tot > 1 ? 1.6 : 0;
+    var g = el("g", { "class": "mood", transform: "rotate(-90)" });
+    var t = el("title"); t.textContent = MOOD.filter(function (k) { return c[k]; }).map(function (k) { return c[k] + " " + STANCE[k].label.toLowerCase(); }).join(", ");
+    g.appendChild(t);
+    MOOD.forEach(function (k) {
+      if (!c[k]) return;
+      var len = C * c[k] / tot;
+      g.appendChild(el("circle", { r: R, fill: "none", stroke: STANCE[k].color, "stroke-width": 2.6, "stroke-linecap": "round",
+        "stroke-dasharray": Math.max(.1, len - gap).toFixed(2) + " " + C.toFixed(2), "stroke-dashoffset": (-at).toFixed(2) }));
+      at += len;
+    });
+    n.g.insertBefore(g, n.g.querySelector(".pip"));
+    n.moodG = g;
   }
 
   var center = addNode({ id: "center", kind: "center", x0: 0, y0: 0, r: 26, color: "#e3a72f", label: Q.center.title });
@@ -308,6 +353,7 @@
         return true;
       });
     }
+    if (added) heat();
     return added;
   }
   function countAll(key) {
