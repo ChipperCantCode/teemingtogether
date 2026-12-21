@@ -61,5 +61,8 @@
     }).then(function () { send.disabled = false; });
   });
 
-  document.body.append(btn, box);
+  // On the Assumption Game the Help link sits in the toolbar under the title, not as a bubble
+  var bar = document.querySelector(".qhead .qtools");
+  if (bar) { btn.textContent = "? Help"; btn.classList.add("inbar"); box.classList.add("top"); bar.appendChild(btn); document.body.append(box); }
+  else document.body.append(btn, box);
 })();
