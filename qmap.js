@@ -1918,9 +1918,10 @@
     clr.disabled = !spotNode();
     clr.addEventListener("click", function () { store.hostSpotlight(hostPass, "", "").then(function () { return pollSpot(); }).then(drawHostBar); });
     var pw = h("button", null, "Change passphrase"); pw.type = "button"; pw.addEventListener("click", changePass);
+    var calls = h("button", null, "Call notes"); calls.type = "button"; calls.addEventListener("click", callNotes);
     var out = h("button", null, "Leave host mode"); out.type = "button";
     out.addEventListener("click", function () { hostPass = ""; sessionStorage.removeItem(HOSTKEY); drawHostBar(); drawSpot(); if (selected) render(); });
-    [rep, clr, pw, out].forEach(function (b) { hostBar.appendChild(b); });
+    [rep, calls, clr, pw, out].forEach(function (b) { hostBar.appendChild(b); });
   }
   function modal(title) {
     var m = h("div", "qhostm"), card = h("div", "card");
@@ -1962,6 +1963,38 @@
         msg.className = "msg ok"; msg.textContent = "Changed. Share the new one only with helpers.";
       });
     });
+  }
+  /* Private call notes: Fireflies summaries (and transcripts, when stored) for
+     the host only. They live in a locked table and come back only with the passphrase. */
+  function callNotes() {
+    var card = modal("Call notes");
+    var msg = h("p", "msg", "Loading\u2026"); card.appendChild(msg);
+    store.hostDocs(hostPass).then(function (list) {
+      if (!list) { msg.className = "msg err"; msg.textContent = "Host mode expired. Open it again."; return; }
+      msg.textContent = list.length ? "Private to host mode. Summaries are written by Fireflies." : "No call notes yet.";
+      list.forEach(function (d) {
+        var box = h("div", "callnote");
+        box.appendChild(h("b", null, new Date(d.call_date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) + " \u00b7 " + d.title));
+        String(d.summary || "").split(/\n\n+/).forEach(function (para) { box.appendChild(h("p", null, para)); });
+        var row = h("div", "callrow");
+        if (d.fireflies_url) {
+          var a = h("a", null, "Open recording in Fireflies \u2197"); a.href = d.fireflies_url; a.target = "_blank"; a.rel = "noopener";
+          row.appendChild(a);
+        }
+        if (d.has_transcript) {
+          var tb = h("button", null, "Read transcript"); tb.type = "button";
+          tb.addEventListener("click", function () {
+            tb.disabled = true; tb.textContent = "Loading\u2026";
+            store.hostTranscript(hostPass, d.id).then(function (t) {
+              tb.remove(); var pre = h("div", "transcript", t || "Not available."); box.appendChild(pre);
+            });
+          });
+          row.appendChild(tb);
+        }
+        box.appendChild(row);
+        card.appendChild(box);
+      });
+    }, function () { msg.className = "msg err"; msg.textContent = "Couldn\u2019t reach the game\u2019s database."; });
   }
   function flipReport() {
     var card = modal("How the class is flipping");
