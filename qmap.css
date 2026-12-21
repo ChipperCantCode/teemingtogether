@@ -381,6 +381,12 @@ body.netopen{overflow:hidden}
 .qnet-info p{margin:6px 0 0;font-size:14.5px;color:#4b6168;line-height:1.45}
 .qnet-info .ask{font-family:var(--qserif);font-style:italic;font-size:18px;color:var(--ink)}
 .qnet-info .class{font-size:13px;color:#9a6a12}
+.qnet.geo .l1,.qnet.geo .l2{opacity:.1}
+.qnet.geo .l1.strong,.qnet.geo .l2.strong{stroke:#d9a43a;opacity:.5;stroke-width:1.4}
+.qnet .nn .side{transition:transform 1.6s ease-in-out}
+.qnet-geo{font:500 14px var(--font);color:#3d5a63;background:none;border:0;border-bottom:1px solid rgba(61,90,99,.4);padding:4px 2px;cursor:pointer}
+.qnet-geonote{max-width:640px;margin:2px auto 0;text-align:center;font-size:13px;color:#7a6a4a;font-style:italic}
+.qnet-geonote[hidden]{display:none}
 .qnet-note{max-width:1040px;margin:12px auto 0;text-align:center;font-size:12.5px;color:#8a9aa0}
 .qpanel .netlink{display:inline-block;margin:6px 0 0;font:500 13.5px var(--font);color:#7a5414;background:none;border:0;text-decoration:underline;cursor:pointer;padding:0}
 .qnet.tallv{padding:14px 12px 24px}
