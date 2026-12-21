@@ -552,3 +552,17 @@ body.hosting .helpbtn{bottom:64px}
 .qhead .qtools{margin-top:6px}
 .qhead p + .qtools{margin-top:12px}
 @media (max-width:390px){.site-tt .brand .bname b{font-size:15.5px}.site-tt .brand .game{font-size:12px}}
+
+/* Fuller top bar (Chipper's ask): the Teeming book-and-leafcutter-ants mark from Tamsin's TEEMLab logo,
+   the two titles, and the same links her other sites carry. The links fold into Menu sooner,
+   because there are more of them. */
+.site-tt .brand img.mark{width:auto;height:38px;border-radius:0;object-fit:contain;background:none}
+@media (max-width:1180px) and (min-width:961px){
+  .site-tt header.bar nav{display:none}
+  .site-tt .menu{display:block}
+  .site-tt header.bar nav.open{display:flex;flex-direction:column;align-items:stretch;position:absolute;top:100%;left:0;right:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 22px 18px;box-shadow:0 16px 30px -18px rgba(0,0,0,.4)}
+  .site-tt header.bar nav.open a{padding:13px 10px;border-radius:10px}
+  .site-tt header.bar nav.open a.cta-nav{margin:8px 0 0;text-align:center}
+}
+@media (max-width:600px){.site-tt .brand img.mark{height:30px;max-width:30vw}.site-tt .brand{gap:8px}}
+@media (max-width:390px){.site-tt .brand img.mark{display:none}}
