@@ -64,6 +64,26 @@ window.QMAP = {
         { id: "parasitic", short: "rewrite the paradigm?", stance: false, text: "How do we rewrite the parasitic paradigm from within?",
           note: "A closing question from the group, carried into the next call." }
       ]
+    },
+    {
+      id: "class-purpose", title: "purpose & learning", color: "#b8577f", by: "Mouse",
+      blurb: "More assumptions to play with, added by Mouse after the call.",
+      questions: [
+        { id: "worth-doing", short: "worth doing, has a purpose?", stance: true, by: "Mouse", text: "Everything worth doing has a purpose." },
+        { id: "understanding", short: "understanding brings us closer?", stance: true, by: "Mouse", text: "Understanding something improves our relationship with it." },
+        { id: "intentional", short: "learning on purpose?", stance: true, by: "Mouse", text: "Learning should be intentional." },
+        { id: "better-people", short: "on us to become better?", stance: true, by: "Mouse", text: "We are responsible for becoming better people." }
+      ]
+    },
+    {
+      id: "class-systems", title: "systems & nature", color: "#3f78b8", by: "Mouse",
+      blurb: "More assumptions to play with, added by Mouse after the call.",
+      questions: [
+        { id: "shared-vision", short: "cooperation needs a shared vision?", stance: true, by: "Mouse", text: "Cooperation requires a shared vision." },
+        { id: "harmonious", short: "healthy means harmonious?", stance: true, by: "Mouse", text: "A healthy system is a harmonious system." },
+        { id: "nature-teaches", short: "nature teaches?", stance: true, by: "Mouse", text: "Nature has something to teach us." },
+        { id: "every-problem", short: "every problem, a solution?", stance: true, by: "Mouse", text: "Every problem deserves a solution." }
+      ]
     }
   ]
 };
