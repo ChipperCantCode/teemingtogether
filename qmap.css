@@ -266,3 +266,13 @@ body:not(.mouse-mode) .mousebtn{font-size:20px;padding:0}
 .helpbox .helppublic input{width:auto;margin-top:2px;flex:none}
 
 .draft .not-map{margin-left:10px;color:#9a6a5a}
+
+/* Seeds from Tamsin's Live Lab: closed until tapped */
+.qmap .node.bud .lbl{opacity:0}
+.qmap .node.bud .halo{opacity:.35}
+.qmap .node.bud{cursor:pointer}
+.qmap .budedge{stroke-dasharray:2 7;opacity:.28!important}
+.qpanel .deeper{margin:4px 0 16px;padding:12px 14px;border-radius:14px;background:rgba(232,176,74,.1);border:1px solid rgba(232,176,74,.35)}
+.qpanel .deeper-q{margin:2px 0 8px;font-family:var(--qserif);font-style:italic;font-size:18px;color:var(--ink)}
+.qpanel .deeper textarea{width:100%;box-sizing:border-box;font:15px var(--font);border:1.5px solid rgba(29,78,92,.16);border-radius:12px;padding:9px 12px;background:#fff}
+.qpanel .deeper .next-q{display:block;margin-top:10px;text-align:left}
