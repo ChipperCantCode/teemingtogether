@@ -1602,7 +1602,7 @@
     if (on) { closePanel(); buildList(); }
     list.classList.toggle("open", on);
     document.getElementById("qmap").classList.toggle("listing", on); // keeps the Map view button above the list
-    btnList.innerHTML = on ? "<span class=\"long\">Map view</span><span class=\"short\">Map</span>" : "<span class=\"long\">List view</span><span class=\"short\">List</span>";
+    btnList.innerHTML = on ? "<svg class=\"ic\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M2 4l4-1.5 4 1.5 4-1.5v9.5l-4 1.5-4-1.5-4 1.5z\"/><path d=\"M6 2.5v9.5M10 4v9.5\"/></svg><span class=\"long\">Map view</span><span class=\"short\">Map</span>" : "<svg class=\"ic\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M3 4.5h10M3 8h10M3 11.5h10\"/></svg><span class=\"long\">List view</span><span class=\"short\">List</span>";
   }
   btnList.addEventListener("click", function () { toggleList(!list.classList.contains("open")); });
 
@@ -1619,7 +1619,7 @@
   var sRes = h("ul", "qsres"); sRes.setAttribute("aria-label", "Matching questions");
   var sNote = h("p", "qsnote");
   sBox.append(sIn, sClose, sNote, sRes);
-  host.appendChild(sBox);
+  (document.querySelector(".qhead") || host).appendChild(sBox); // sits right under the toolbar
 
   function fold(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019\u201c\u201d"']/g, ""); }
   function words(q) { return fold(q).split(/\s+/).filter(Boolean); }
@@ -1774,7 +1774,7 @@
   }
 
   var btnConnect = h("button", null, ""); btnConnect.type = "button"; btnConnect.id = "btnConnect";
-  btnConnect.innerHTML = "<span class=\"long\">Connect nodes</span><span class=\"short\">Connect</span>";
+  btnConnect.innerHTML = "<svg class=\"ic\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"3.5\" cy=\"11.5\" r=\"1.8\"/><circle cx=\"12.5\" cy=\"4.5\" r=\"1.8\"/><path d=\"M5 10.3C7 9 8.5 7 11 5.6\" stroke-dasharray=\"1.6 1.6\"/></svg><span class=\"long\">Connect nodes</span><span class=\"short\">Connect</span>";
   var tools = document.querySelector(".qtools");
   tools.insertBefore(btnConnect, tools.firstChild);
   var bar = h("div", "qconnect"); bar.hidden = true;
@@ -1889,6 +1889,15 @@
   var netBtn = h("button", "startbtn netbtn", "\u21c4 Flip the network"); netBtn.type = "button";
   netBtn.addEventListener("click", function () { openNet(); });
   if (qhead) qhead.appendChild(netBtn);
+  // One quiet toolbar under the title (Chipper's idea): Start here, Flip the network and the map
+  // controls all sit together as slim links, instead of bubbles floating over the map.
+  var toolBar = document.querySelector(".qtools");
+  if (qhead && toolBar) {
+    toolBar.insertBefore(netBtn, toolBar.firstChild);
+    toolBar.insertBefore(startBtn, toolBar.firstChild);
+    var sb = qhead.querySelector(".qsearch");
+    qhead.insertBefore(toolBar, sb || null);
+  }
   var chooser = h("div", "qstart"); chooser.hidden = true; host.appendChild(chooser);
   var pbar = h("div", "qpath"); pbar.hidden = true; host.appendChild(pbar);
 

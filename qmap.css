@@ -36,7 +36,7 @@
 .qhead .eyebrow{margin:0 0 8px;font:500 11.5px var(--mono);letter-spacing:.22em;color:var(--accent2)}
 .qhead h1{font-family:var(--cinzel);font-weight:500;letter-spacing:.05em;color:var(--ink);font-size:clamp(24px,2.8vw,34px);margin:0 0 8px;line-height:1.15}
 .qhead p{font-family:var(--qserif);font-style:italic;font-size:20px;color:#55707a;margin:0;line-height:1.35}
-.qhint{position:absolute;left:150px;bottom:14px;font:12px var(--mono);letter-spacing:.04em;color:rgba(29,78,92,.55);z-index:2;pointer-events:none}
+.qhint{position:absolute;left:24px;bottom:14px;font:12px var(--mono);letter-spacing:.04em;color:rgba(29,78,92,.55);z-index:2;pointer-events:none}
 .qtools{position:absolute;right:22px;bottom:12px;display:flex;gap:8px;z-index:3}
 .qtools button{font:500 13px var(--font);background:rgba(255,255,255,.75);backdrop-filter:blur(6px);color:var(--ink);border:1px solid rgba(29,78,92,.18);border-radius:999px;padding:7px 15px;cursor:pointer}
 .qtools button:hover{background:#fff}
@@ -110,7 +110,7 @@
 .qlist.open{display:block}
 /* While the list is open, keep the Map view button on top of it so people can get back to the map; the other map buttons hide. */
 .qmap.listing .qtools{z-index:5}
-.qmap.listing .qtools button:not(#btnList):not(#btnSearch){display:none}
+.qmap.listing .qtools button:not(#btnList):not(#btnSearch):not(.helpbtn){display:none}
 .qlist .wrap{max-width:760px}
 .qlist .eyebrow{font:500 11.5px var(--mono);letter-spacing:.22em}
 .qlist h2{font-family:var(--cinzel);font-weight:500;letter-spacing:.05em}
@@ -481,11 +481,25 @@ body.hosting .helpbtn{bottom:64px}
 .qhostm .callrow a,.qhostm .callrow button{font:500 14px var(--font);color:#9a6a12;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
 .qhostm .transcript{white-space:pre-wrap;max-height:50vh;overflow:auto;font-size:13px;line-height:1.5;background:#faf6ec;border-radius:10px;padding:10px;margin-top:6px}
 
-/* Search (Chipper's idea): a box at the top of the map; matches glow, the rest fade */
-.qtools #btnSearch{display:inline-flex;align-items:center;gap:6px}
-.qtools #btnSearch .mag{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.qtools #btnSearch[aria-expanded="true"]{background:#fff;border-color:rgba(29,78,92,.45)}
-.qsearch{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(460px,calc(100% - 24px));z-index:6;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border:1px solid rgba(29,78,92,.2);border-radius:20px;box-shadow:0 14px 34px -20px rgba(0,0,0,.45);padding:8px;max-height:calc(100% - 90px);overflow:auto}
+/* One quiet toolbar (Chipper's idea): every control sits under the title as slim links, like
+   Start here and Flip the network, so nothing floats over the map as a bubble */
+.qmap svg.ic{position:static;inset:auto;width:14px;height:14px;flex:none;cursor:inherit;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.qhead .qtools{position:static;display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;margin:10px 0 0;pointer-events:auto;left:auto;right:auto;bottom:auto;width:max-content;max-width:min(560px,calc(100vw - 48px))}
+.qhead .qtools button,.qhead .qtools .startbtn,.qhead .qtools .startbtn.netbtn{display:inline-flex;align-items:center;gap:5px;position:static;width:auto;height:auto;margin:0;padding:3px 0;background:none;backdrop-filter:none;box-shadow:none;border:0;border-radius:0;font:600 14px var(--font);color:#2f6b4f;white-space:nowrap;cursor:pointer;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:rgba(47,107,79,.35);text-shadow:0 0 6px #fffaf0,0 0 3px #fffaf0,0 0 1px #fffaf0}
+.qhead .qtools .startbtn.netbtn{color:#9a6a12;text-decoration-color:rgba(154,106,18,.35)}
+.qhead .qtools #btnConnect{color:#7a5a2c;text-decoration-color:rgba(122,90,44,.35)}
+.qhead .qtools .callpill{background:none;color:#9a6a12}
+.qhead .qtools button:hover{background:none;text-decoration-color:currentColor}
+.qhead .qtools button[aria-expanded="true"]{text-decoration-color:currentColor;text-decoration-thickness:2px}
+.qhead .qtools .helpbtn::after{content:none}
+.helpbox.top{top:84px;bottom:auto;max-height:calc(100vh - 100px);overflow:auto}
+/* list view: only Search, Map view and Help stay, above the list */
+.qmap.listing .qhead{z-index:5}
+.qmap.listing .qhead > :not(.qtools):not(.qsearch){display:none}
+.qmap.listing .qhead .qtools{margin-top:0}
+
+/* Search (Chipper's idea): a box right under the toolbar; matches glow, the rest fade */
+.qsearch{position:relative;margin-top:10px;width:min(460px,calc(100vw - 32px));pointer-events:auto;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border:1px solid rgba(29,78,92,.2);border-radius:20px;box-shadow:0 14px 34px -20px rgba(0,0,0,.45);padding:8px;max-height:calc(100vh - 210px);overflow:auto;box-sizing:border-box}
 .qsearch[hidden]{display:none}
 .qsearch input{width:100%;box-sizing:border-box;font:16px var(--font);color:var(--ink);border:1px solid rgba(29,78,92,.18);border-radius:999px;padding:9px 40px 9px 16px;background:#fff;outline:none}
 .qsearch input:focus{border-color:rgba(29,78,92,.5)}
@@ -503,7 +517,9 @@ body.hosting .helpbtn{bottom:64px}
 .qmap.searching .node.hit .halo{opacity:.7}
 .qmap.searching .node.hit .ring{opacity:1;stroke-width:2.4}
 .qmap.searching .node.hit .lbl.lblhide{opacity:1;visibility:visible}
-.qmap.searchopen .qhead{visibility:hidden}
+.qmap.searchopen .qhead{z-index:6}
+.qmap.searchopen .qhead > :not(.qtools):not(.qsearch){display:none}
 .qmap.connecting .qsearch{display:none}
 .qlist .card[hidden],.qlist h3[hidden]{display:none}
-@media (max-width:520px){.qtools #btnSearch .mag{width:12px;height:12px}.qsearch{top:10px}}
+@media (max-width:700px){.qhead .qtools{gap:2px 14px;max-width:calc(100vw - 32px)}.qhead .qtools button,.qhead .qtools .startbtn,.qhead .qtools .startbtn.netbtn{font-size:13px}}
+@media (max-width:390px){.qhead .qtools{gap:2px 11px}.qhead .qtools button,.qhead .qtools .startbtn,.qhead .qtools .startbtn.netbtn{font-size:12.5px}}
