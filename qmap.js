@@ -388,82 +388,70 @@
   }
   syncDecoys();
 
-  /* Enlightened ants (Inani's idea, Chipper's rule): enjoyable disagreement
-     enlightens ants. Each time a question gathers another agree-and-disagree pair
-     (up to 3), an ant on the trail into that question glows gold, lifts off and
-     floats around the question for about 25 seconds, then settles down and keeps
-     walking around that hill for good. The hill where it was enlightened is its
-     new home. (They used to rise into the sky as stars; Chipper: "I don't think
-     they should become stars. I think they should keep walking around.") */
-  // while it floats, the glowing ant drifts over the labels in a warm haze
-  var gZen = el("g", { "class": "zenlayer" }); world.appendChild(gZen);
+  /* Enlightened ants (Inani's idea, Chipper's rules): enjoyable disagreement
+     enlightens ants. Each agree-and-disagree pair a question gathers (up to 6)
+     does two things at once: a tiny gold star appears in the sky beside that
+     question, and one of the ants already walking that question's trail starts
+     to glow gold. It is the same ant as before, it just keeps walking its trail
+     like everyone else, glowing. One pair, one star, one enlightened ant. */
+  var gStars = el("g", { "class": "zenstars" }); world.insertBefore(gStars, world.firstChild);
+  var gZen = el("g", { "class": "zenlayer" }); world.appendChild(gZen);   // hold rings and bursts float above the labels
   var zenSeen = {}; try { zenSeen = JSON.parse(localStorage.getItem("qmap:zen") || "{}"); } catch (e) {}
-  var zenHave = {}, zenQueue = [], zenLive = 0, zenWalkers = 0, ZEN_LIFE = 25000, ZEN_LAND = 3500, ZEN_MAX = 12;
+  var zenHave = {};
   function zenLevel(n) {
     var a = 0, d = 0;
     (kids[n.id] || []).forEach(function (r) { if (r.kind !== "question") { if (r.stance === "agree") a++; if (r.stance === "disagree") d++; } });
-    return Math.min(3, a, d);
+    return Math.min(6, a, d);
+  }
+  function starSpot(n, k) {
+    var px = n.parent ? n.parent.x0 : 0, py = n.parent ? n.parent.y0 : 0;
+    var out = Math.atan2(n.y0 - py, n.x0 - px) + (k % 2 ? 1 : -1) * (.35 + Math.floor(k / 2) * .3);
+    var r = 60 + k * 8;
+    return { x: n.x0 + Math.cos(out) * r, y: n.y0 + Math.sin(out) * r };
+  }
+  function addStar(n, k, fresh) {
+    var p = starSpot(n, k);
+    var st = el("circle", { "class": "zenstar" + (fresh ? " born" : ""), cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "1.8" });
+    st.style.animationDelay = fresh ? "0s" : (-Math.random() * 6).toFixed(2) + "s";
+    gStars.appendChild(st);
+  }
+  // pick one ant already walking this question's trail (or the nearest ant) and let it glow
+  function enlighten(n, fresh) {
+    var pick = null;
+    edges.forEach(function (e) { (e.beads || []).forEach(function (bd) { if (!pick && bd.ant && !bd.zen && e.b === n) pick = bd; }); });
+    if (!pick) {
+      var best = 1e9;
+      edges.forEach(function (e) {
+        if (e.b.bud && !e.b.open) return;
+        (e.beads || []).forEach(function (bd) {
+          if (!bd.ant || bd.zen || bd.x == null) return;
+          var d = Math.hypot(bd.x - n.x, bd.y - n.y); if (d < best) { best = d; pick = bd; }
+        });
+      });
+    }
+    if (!pick) return;
+    pick.zen = true; pick.zenHome = n;
+    pick.c.setAttribute("href", "#zenant");
+    if (fresh && pick.x != null) {
+      // a soft gold flash where it happens
+      var burst = el("circle", { "class": "zenburst", cx: pick.x.toFixed(1), cy: pick.y.toFixed(1), r: "6" });
+      gZen.appendChild(burst); setTimeout(function () { burst.remove(); }, 2200);
+    }
   }
   function syncZen() {
     nodes.forEach(function (n) {
       if (n.kind !== "q" && n.kind !== "fq") return;
       var lv = zenLevel(n), have = zenHave[n.id] || 0;
       for (var k = have; k < lv; k++) {
-        // seen this one lift off before (or motion is reduced): it is already walking its hill
-        if (reduce || (zenSeen[n.id] || 0) > k) zenWalker(n, k);
-        else zenQueue.push({ n: n, k: k });
+        var fresh = !reduce && (zenSeen[n.id] || 0) <= k;
+        addStar(n, k, fresh); enlighten(n, fresh);
       }
-      zenHave[n.id] = Math.max(have, lv);
+      if (lv > have) {
+        zenHave[n.id] = lv;
+        zenSeen[n.id] = Math.max(zenSeen[n.id] || 0, lv);
+        try { localStorage.setItem("qmap:zen", JSON.stringify(zenSeen)); } catch (er) {}
+      }
     });
-  }
-  function zenWalker(n, k) {
-    if (zenWalkers >= ZEN_MAX) return;
-    zenWalkers++;
-    crew.push({ kind: "zen", n: n, k: k, a: antUse("#zenant", 1.25), walk: true, ph: k * 2.1 + Math.random(), lx: n.x, ly: n.y });
-  }
-  function zenStart(t) {
-    var z = zenQueue.shift(), n = z.n;
-    // a nearby ant: one on the trail leading into this question
-    var ed = trails.filter(function (e) { return e.b === n; })[0];
-    var p = ed ? onTrail(ed, .8) : { x: n.x + 20, y: n.y };
-    zenLive++; zenWalkers++;
-    var za = antUse("#zenant", 1.5); gZen.appendChild(za.c);   // floats above the labels
-    crew.push({ kind: "zen", n: n, k: z.k, a: za, t0: t, sx: p.x, sy: p.y, ph: Math.random() * 6.3, lx: p.x, ly: p.y });
-  }
-  function zenFrame(m, t) {
-    var n = m.n, x, y, sc = 1.5, op = .95;
-    if (m.walk) {
-      // walks slow loops around its home hill, a little farther out for each pair
-      if (m.wt == null) m.wt = t;
-      var w = t - m.wt, R = 40 + m.k * 9 + Math.sin(w * .00031 + m.ph) * 9;
-      var th = m.ph + w * .00028 * (m.k % 2 ? -1 : 1);
-      x = n.x + Math.cos(th) * R; y = n.y + Math.sin(th) * R * .82;
-      sc = 1.25;
-      if (m.from) {
-        var l = Math.min(1, w / ZEN_LAND), le = l * l * (3 - 2 * l);
-        x = m.from.x + (x - m.from.x) * le; y = m.from.y + (y - m.from.y) * le; sc = 1.5 - .25 * le;
-        if (l >= 1) m.from = null;
-      }
-    } else {
-      var age = t - m.t0;
-      // lifts off the trail, then floats in slow loops around the question
-      var lift = Math.min(1, age / 2500), e = lift * lift * (3 - 2 * lift);
-      var fx = n.x + Math.cos(age * .00055 + m.ph) * 34 + Math.sin(age * .0013) * 9;
-      var fy = n.y + Math.sin(age * .0008 + m.ph) * 26 - 6 + Math.sin(age * .002) * 4;
-      x = m.sx + (fx - m.sx) * e; y = m.sy + (fy - m.sy) * e;
-      op = .95 * Math.min(1, age / 600);
-      if (age >= ZEN_LIFE) {
-        // settles back down onto the ground and keeps walking this hill
-        m.walk = true; m.from = { x: m.lx, y: m.ly }; m.wt = t; zenLive--;
-        gBeads.appendChild(m.a.c);
-        zenSeen[n.id] = Math.max(zenSeen[n.id] || 0, m.k + 1);
-        try { localStorage.setItem("qmap:zen", JSON.stringify(zenSeen)); } catch (er2) {}
-      }
-    }
-    var ang = Math.atan2(y - m.ly, x - m.lx) * 180 / Math.PI;
-    if (Math.abs(x - m.lx) + Math.abs(y - m.ly) < .01) ang = m.la || 0;
-    m.lx = x; m.ly = y; m.la = ang;
-    m.a.sc = sc; put(m.a, x, y, ang, op);
   }
 
   /* Wanderers: now and then an ant leaves the trails and explores. There is one
@@ -534,9 +522,7 @@
   }
   function crewFrame(t) {
     if (reduce) t = 2500;
-    while (zenQueue.length && zenLive < 2) zenStart(t);
     crew.forEach(function (m) {
-      if (m.kind === "zen") return zenFrame(m, t);
       if (m.kind === "wander") return wanderFrame(m, t);
       if (m.kind === "spin") {
         var th = t * m.sp, x = m.n.x + m.ox + Math.cos(th) * m.r, y = m.n.y + m.oy + Math.sin(th) * m.r * .8;
@@ -899,18 +885,17 @@
     victim: ["Hard worker", "Carries a leaf home and keeps losing it to the thief behind the rock.", "A colony has no boss. The queen lays the eggs, and nobody gives orders."],
     thief: ["Thief", "Hides behind the rock and steals leaves from the hard workers.", "Some ants really do steal food from other ants. Scientists call it kleptoparasitism."],
     scout: ["Scout", "Leaves the trail to explore the map, then comes home to its hill.", "Ants smell with their antennae and know their nestmates by scent."],
-    zen: ["Enlightened", "Was enlightened here, where people both agreed and disagreed, and now glows as it walks this hill.", "Ant queens can live a long time: a black garden ant queen once lived almost 29 years in a lab."]
+    zen: ["Enlightened", "Was walking this trail when people here both agreed and disagreed, and it has glowed ever since. Its star is in the sky nearby.", "Ant queens can live a long time: a black garden ant queen once lived almost 29 years in a lab."]
   };
   function antsNow() {
     var out = [];
     edges.forEach(function (e) {
-      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.dither ? "dither" : "trail", home: e.b.kind === "branch" ? center : e.b, e: e }); });
+      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.zen ? "zen" : bd.dither ? "dither" : "trail", home: e.b.kind === "branch" ? center : e.b, e: e }); });
     });
     crew.forEach(function (m) {
       if (m.kind === "spin") out.push({ a: m.a, who: "spin", home: m.n });
       else if (m.kind === "pace") out.push({ a: m.a, who: "pace", home: m.ed.b });
       else if (m.kind === "wander") out.push({ a: m.a, who: "scout", home: (m.homeEd || trails[0]).b, m: m });
-      else if (m.kind === "zen") out.push({ a: m.a, who: "zen", home: m.n });
       else if (m.kind === "decoy" || m.kind === "heist") {
         m.carriers.forEach(function (c) { out.push({ a: c, who: "mover", home: m.ed.b, m: m }); });
         if (m.kind === "heist") { out.push({ a: m.victim, who: "victim", home: m.ed.b, m: m }); out.push({ a: m.thief, who: "thief", home: "rock", m: m }); }
@@ -934,7 +919,7 @@
   }
 
   // press and hold: the ant stands still and wiggles its legs while a ring fills
-  var hold = null, HOLD_MS = 2000;
+  var hold = null, HOLD_MS = 4000;   // a long hold, so it stays a secret
   function holdWiggle(a) {
     if (a.x == null) return;
     var j = Math.sin(performance.now() * .045) * 5;
