@@ -1,0 +1,63 @@
+/* The "?" help button. Anyone can send a note; notes go to a private list
+   (table help_requests) that visitors can add to but never read. */
+(function () {
+  "use strict";
+  var db = window.QMAP_DB || {};
+  function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  var btn = h("button", "helpbtn", "?");
+  btn.type = "button";
+  btn.setAttribute("aria-label", "Report a problem or ask for help");
+  btn.title = "Report a problem or ask for help";
+
+  var box = h("div", "helpbox"); box.hidden = true;
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Help");
+  var close = h("button", "helpclose", "×"); close.type = "button"; close.setAttribute("aria-label", "Close");
+  var title = h("h3", null, "Something not working?");
+  var lede = h("p", null, "Tell us what happened or what you need. It goes straight to the people who look after this page.");
+  var form = h("form");
+  var body = h("textarea"); body.required = true; body.maxLength = 4000; body.rows = 4;
+  body.placeholder = "What happened? What were you trying to do?";
+  var name = h("input"); name.maxLength = 80; name.placeholder = "Your name (optional)";
+  var contact = h("input"); contact.maxLength = 200; contact.placeholder = "Email or phone, for a reply (optional)";
+  var send = h("button", "helpsend", "Send"); send.type = "submit";
+  var msg = h("p", "helpmsg");
+  form.append(body, name, contact, send, msg);
+  box.append(close, title, lede, form);
+
+  function open() {
+    box.hidden = false; btn.setAttribute("aria-expanded", "true");
+    try { if (!name.value) name.value = localStorage.getItem("qmap:name") || ""; } catch (e) {}
+    body.focus();
+  }
+  function shut() { box.hidden = true; btn.setAttribute("aria-expanded", "false"); }
+  btn.addEventListener("click", function () { box.hidden ? open() : shut(); });
+  close.addEventListener("click", shut);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !box.hidden) shut(); });
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var text = body.value.trim();
+    if (!text) { body.focus(); return; }
+    if (!db.url || !db.anonKey) { msg.textContent = "Help notes can't be sent from this copy of the page."; return; }
+    send.disabled = true; msg.textContent = "Sending…";
+    fetch(db.url + "/rest/v1/help_requests", {
+      method: "POST",
+      headers: { apikey: db.anonKey, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({
+        room: db.room || "", body: text,
+        name: name.value.trim() || null, contact: contact.value.trim() || null,
+        page: location.href.slice(0, 500), device: navigator.userAgent.slice(0, 500)
+      })
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      body.value = ""; contact.value = "";
+      msg.textContent = "Thanks! We got it.";
+      setTimeout(function () { if (msg.textContent === "Thanks! We got it.") { msg.textContent = ""; shut(); } }, 2500);
+    }).catch(function () {
+      msg.textContent = "That didn't send. Please try again in a moment.";
+    }).then(function () { send.disabled = false; });
+  });
+
+  document.body.append(btn, box);
+})();
