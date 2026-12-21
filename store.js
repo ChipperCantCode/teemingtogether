@@ -25,7 +25,7 @@ window.QStore = (function () {
   var db = window.QMAP_DB;
   var shared = !!(db.url && db.anonKey);
   var LS = "qmap:" + db.room, KEYS = "qmap:keys:" + db.room;
-  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at,source,source_at,geometry,flip";
+  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at,source,source_at,geometry,flip,stance_on";
 
   function local() {
     try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { return []; }
@@ -161,6 +161,11 @@ window.QStore = (function () {
     },
     hostChangePass: function (oldPass, newPass) {
       return rpc("host_change_pass", { p_room: db.room, p_old: oldPass, p_new: newPass }).then(function (ok) { return ok === true; });
+    },
+    /* Anyone can turn a follow-up question into an agree / disagree / it depends one. */
+    turnOnStance: function (id) {
+      if (!shared) return Promise.resolve(true);
+      return rpc("turn_on_stance", { p_room: db.room, p_id: id }).then(function (ok) { return ok === true; });
     },
     /* Can this browser edit reply `id`? */
     canEdit: function (id) {
