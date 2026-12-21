@@ -156,6 +156,14 @@ window.QStore = (function () {
     hostLogin: function (pass) {
       return rpc("host_login", { p_room: db.room, p_pass: String(pass || "") }).then(function (ok) { return ok === true; });
     },
+    /* Quiet Host mode log (Chipper's ask): popup opened, or a try and whether it worked.
+       Never sends the passphrase. Fire and forget: it can never block or break the login. */
+    hostEvent: function (event, ok) {
+      try {
+        if (!shared) return;
+        rpc("host_event", { p_room: db.room, p_event: event, p_ok: ok == null ? null : !!ok }).catch(function () {});
+      } catch (e) {}
+    },
     hostSpotlight: function (pass, node, note) {
       return rpc("host_spotlight", { p_room: db.room, p_pass: pass, p_node: node || "", p_note: note || "" }).then(function (ok) { return ok === true; });
     },

@@ -2385,9 +2385,11 @@
     var go = h("button", "btn", "Open host mode"); go.type = "submit"; var msg = h("p", "msg", "");
     f.appendChild(inp); f.appendChild(go); f.appendChild(msg); card.appendChild(f);
     setTimeout(function () { inp.focus(); }, 50);
+    if (store.hostEvent) store.hostEvent("opened");      // quiet log: someone found the real rock
     f.addEventListener("submit", function (e) {
       e.preventDefault(); go.disabled = true; msg.className = "msg"; msg.textContent = "Checking\u2026";
       store.hostLogin(inp.value).then(function (ok) {
+        if (store.hostEvent) store.hostEvent("tried", ok);   // only whether it worked, never what was typed
         go.disabled = false;
         if (!ok) { msg.className = "msg err"; msg.textContent = "That passphrase didn\u2019t match."; return; }
         hostPass = inp.value; sessionStorage.setItem(HOSTKEY, hostPass);
