@@ -390,6 +390,12 @@
   }
   function ingest(rs, fresh) {
     var added = false;
+    rs = rs.filter(function (r) {
+      if (r.kind !== "flip") return true;
+      var n = byId["q:" + r.question_id];
+      if (n && !FLIPS[n.id].some(function (x) { return x.id === r.id; })) { FLIPS[n.id].push(r); markFlipped(n, fresh); added = true; }
+      return false;
+    });
     rs.forEach(function (r) { if (update(r)) added = true; });
     pending = pending.concat(rs.filter(function (r) { return !byId["r:" + r.id]; }));
     for (var pass = 0; pass < 6 && pending.length; pass++) {
@@ -452,7 +458,7 @@
         tx = n.parent.x + (tx - n.parent.x0) * ease; ty = n.parent.y + (ty - n.parent.y0) * ease;
       }
       if (!frozen) { n.x = tx; n.y = ty; }
-      n.g.setAttribute("transform", "translate(" + n.x.toFixed(1) + " " + n.y.toFixed(1) + ")" + (n === highlight && n.kind === "ans" ? " scale(1.8)" : n.bud && !n.open ? " scale(.42)" : n.bud && n.grow < 1 ? " scale(" + (.42 + .58 * ease).toFixed(2) + ")" : ""));
+      n.g.setAttribute("transform", "translate(" + n.x.toFixed(1) + " " + n.y.toFixed(1) + ")" + (n === highlight && n.kind === "ans" ? " scale(1.8)" : n.bud && !n.open ? " scale(.42)" : n.bud && n.grow < 1 ? " scale(" + (.42 + .58 * ease).toFixed(2) + ")" : "") + flipScale(n, t));
     });
     edges.forEach(function (ed) {
       var a = ed.a, b = ed.b, q = quad(a, b, ed.bend);
@@ -719,6 +725,7 @@
     var rf = replyForm(n, root, stanceOK);
     inner.appendChild(rf.callBox);
     inner.appendChild(rf);
+    if (isRoot) { var fs = flipSection(n); if (fs) inner.appendChild(fs); }
     var tr = trailsFor(n); if (tr) inner.appendChild(tr);
 
     if (follows.length) {
@@ -1042,6 +1049,107 @@
         .catch(function () { add.disabled = false; });
     });
     f.parentNode.insertBefore(box, f.nextSibling);
+  }
+
+  /* ---------- the Flip (Tamsin, Dec 21) ----------
+     Our assumptions shape the conditions we create, and those conditions grow
+     behaviors that seem to prove the assumption. A player can flip a statement:
+     rewrite it from the other side, then say what conditions the flipped
+     assumption might create and what possibilities it might open. A flipped node
+     turns gold for everyone, so the network slowly transforms as people explore. */
+  var FLIPS = {};
+  nodes.forEach(function (n) { if (n.kind === "q") FLIPS[n.id] = []; });
+  function flipScale(n, t) {
+    if (!n.flipAt) return "";
+    var p = (t - n.flipAt) / 900;
+    if (p >= 1) { n.flipAt = 0; return ""; }
+    if (p >= .5 && !n.g.classList.contains("flipped")) n.g.classList.add("flipped");
+    return " scale(" + Math.max(.04, Math.abs(Math.cos(p * Math.PI))).toFixed(2) + " 1)";
+  }
+  function markFlipped(n, animate) {
+    if (n.g.classList.contains("flipped")) return;
+    if (animate && !reduce) n.flipAt = performance.now(); else n.g.classList.add("flipped");
+  }
+  function flipSection(n) {
+    var q = n.data, L = q.lens && Q.lenses && Q.lenses[q.lens];
+    if (!L) return null;
+    var box = h("div", "flipbox"), mine = FLIPS[n.id] || [];
+    var open = h("button", "flipbtn", mine.length ? "\u21c4 The Flip (" + mine.length + ")" : "\u21c4 Try the flip"); open.type = "button";
+    var hint = h("p", "flip-hint", "Best after you\u2019ve answered. Every assumption can be turned over.");
+    var body = h("div", "flip-body"); body.hidden = true;
+    box.appendChild(open); box.appendChild(hint); box.appendChild(body);
+    open.addEventListener("click", function () {
+      body.hidden = !body.hidden; hint.hidden = !body.hidden;
+      if (!body.hidden && !body.childNodes.length) build();
+      if (!body.hidden && body.scrollIntoView) body.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    function build() {
+      body.appendChild(h("span", "sub-eyebrow", "The Flip"));
+      // the loop that keeps an assumption alive
+      var loop = h("div", "flip-loop");
+      ["What we assume", "the conditions we create", "the behaviors they grow"].forEach(function (t, i) {
+        if (i) loop.appendChild(h("span", "arr", "\u2192"));
+        loop.appendChild(h("span", "step", t));
+      });
+      loop.appendChild(h("span", "arr back", "\u21ba \u2026which seem to prove what we assumed"));
+      body.appendChild(loop);
+      var ex = h("p", "flip-ex"); ex.appendChild(h("b", null, "Tamsin: ")); ex.appendChild(document.createTextNode("\u201c" + Q.flipExample + "\u201d"));
+      body.appendChild(ex);
+      // the card that turns over
+      var card = h("div", "flip-card");
+      var front = h("div", "face front"), back = h("div", "face back");
+      front.appendChild(h("small", null, "This statement may lean on"));
+      front.appendChild(h("b", null, L.name));
+      front.appendChild(h("span", null, L.gist));
+      back.appendChild(h("small", null, "Flip it to"));
+      back.appendChild(h("b", null, L.flip));
+      back.appendChild(h("span", null, L.flipGist));
+      card.appendChild(front); card.appendChild(back);
+      var turn = h("button", "flipturn", "Turn it over"); turn.type = "button";
+      turn.addEventListener("click", function () { card.classList.toggle("over"); turn.textContent = card.classList.contains("over") ? "Turn it back" : "Turn it over"; });
+      body.appendChild(card); body.appendChild(turn);
+      body.appendChild(h("p", "flip-ask", L.ask));
+      // the player's own flip
+      var f = h("form", "flipform");
+      var st = h("textarea"); st.rows = 2; st.maxLength = 300; st.placeholder = "Flip the statement: say it from the other side";
+      var co = h("textarea"); co.rows = 2; co.maxLength = 600; co.placeholder = "What conditions might the flip create?";
+      var po = h("textarea"); po.rows = 2; po.maxLength = 600; po.placeholder = "What possibilities might it open?";
+      var nm = h("input"); nm.maxLength = 40; nm.placeholder = "Your first name"; nm.value = localStorage.getItem("qmap:name") || "";
+      var go = h("button", "btn", "\u21c4 Flip it"); go.type = "submit";
+      var msg = h("p", "msg", "");
+      [st, co, po, nm, go, msg].forEach(function (x) { f.appendChild(x); });
+      body.appendChild(f);
+      f.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (!st.value.trim()) { msg.className = "msg err"; msg.textContent = "Write the flipped statement first."; st.focus(); return; }
+        if (!nm.value.trim()) { msg.className = "msg err"; msg.textContent = "Please add your first name."; nm.focus(); return; }
+        go.disabled = true; msg.className = "msg"; msg.textContent = "Flipping\u2026";
+        localStorage.setItem("qmap:name", nm.value.trim());
+        var fl = { lens: q.lens, to: L.flip };
+        if (co.value.trim()) fl.conditions = co.value.trim().slice(0, 600);
+        if (po.value.trim()) fl.possibilities = po.value.trim().slice(0, 600);
+        store.add({ question_id: q.id, parent_id: null, kind: "flip", name: nm.value, stance: null, body: st.value, flip: fl })
+          .then(function (row) {
+            ingest([row], true); render();
+            var b2 = inner.querySelector(".flipbox .flipbtn"); if (b2) b2.click();
+          }).catch(function (err) { msg.className = "msg err"; msg.textContent = err.message + ". Please try again."; go.disabled = false; });
+      });
+      if (mine.length) {
+        body.appendChild(h("span", "sub-eyebrow", "How people flipped it"));
+        var ul = h("ul", "flips");
+        mine.slice().reverse().forEach(function (r) {
+          var li = h("li");
+          var who = h("p", "who"); who.appendChild(h("b", null, r.name)); who.appendChild(h("span", "chip flip", "\u21c4 " + ((r.flip && r.flip.to) || L.flip))); who.appendChild(h("span", null, ago(r.created_at)));
+          li.appendChild(who);
+          li.appendChild(h("p", "flipped-st", r.body));
+          if (r.flip && r.flip.conditions) { var c = h("p"); c.appendChild(h("b", null, "Conditions: ")); c.appendChild(document.createTextNode(r.flip.conditions)); li.appendChild(c); }
+          if (r.flip && r.flip.possibilities) { var pp = h("p"); pp.appendChild(h("b", null, "Possibilities: ")); pp.appendChild(document.createTextNode(r.flip.possibilities)); li.appendChild(pp); }
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+      }
+    }
+    return box;
   }
 
   /* ---------- list view ---------- */
