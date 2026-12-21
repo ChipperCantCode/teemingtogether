@@ -256,6 +256,7 @@
   var trails = edges.filter(function (e) { return e.a.kind === "branch" && e.b.kind === "q"; });
   var qnodes = nodes.filter(function (n) { return n.kind === "q"; });
   var crew = [];
+  var rockTrails = trails.filter(function (e) { return !e.b.bud; }); if (rockTrails.length < 2) rockTrails = trails;
   function antUse(id, sc) { var u = el("use", { href: id }); gBeads.appendChild(u); return { c: u, sc: sc }; }
   function onTrail(ed, s) {
     var a = ed.a, b = ed.b, q = quad(a, b, ed.bend), u = 1 - s;
@@ -284,8 +285,14 @@
   if (heist) {
     var rock = el("path", { d: "M-7 3C-8-2-4-6 0-6C5-6 8-2 7 3C5 5-5 5-7 3Z", fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8" });
     var victim = antUse("#leafant", 1.3), thief = antUse("#ant", 1.3);
+    var carriers = [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)];
     gBeads.appendChild(rock); // drawn after the thief, so the thief hides behind it
-    crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, rockS: .6, period: 15000 });
+    rock.__rock = true; rock.setAttribute("class", "hostrock"); // the hidden door to host mode
+    crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, carriers: carriers, rockS: .6, period: 15000 });
+  }
+  function rockAt(ed, s) {
+    var R = onTrail(ed, s), nl = Math.hypot(R.nx, R.ny) || 1;
+    return { x: R.x + R.nx / nl * 13, y: R.y + R.ny / nl * 13 };
   }
   function crewFrame(t) {
     if (reduce) t = 2500;
@@ -298,7 +305,30 @@
         var dir = Math.cos(t * m.sp) >= 0 ? 0 : 180; // facing the way it's walking
         put(m.a, p.x, p.y, p.ang + dir + Math.sin(t * .02) * 8);
       } else if (m.kind === "heist") {
-        var ph = (t % m.period) / m.period, R = onTrail(m.ed, m.rockS);
+        /* Every fourth round, a few ants pick the rock up and carry it to another
+           trail, with the thief tagging along behind it (Chipper's idea). */
+        var cyc = Math.floor(t / m.period), ph = (t % m.period) / m.period;
+        var trails = rockTrails; var spot = function (c) { var i = (Math.floor(c / 4) * (Math.floor(trails.length / 2) + 1)) % trails.length; return { ed: trails[i], s: .45 + (i % 3) * .1 }; };
+        var here = spot(cyc); m.ed = here.ed; m.rockS = here.s;
+        if (cyc % 4 === 3 && trails.length > 1 && !reduce) {
+          var A = rockAt(here.ed, here.s), nx2 = spot(cyc + 1), B = rockAt(nx2.ed, nx2.s);
+          var e2 = Math.min(1, Math.max(0, (ph - .12) / .76)); e2 = e2 < .5 ? 2 * e2 * e2 : 1 - Math.pow(-2 * e2 + 2, 2) / 2;
+          var px = A.x + (B.x - A.x) * e2, py = A.y + (B.y - A.y) * e2, dirA = Math.atan2(B.y - A.y, B.x - A.x), dd = dirA * 180 / Math.PI;
+          var lift = ph > .1 && ph < .9 ? -2 + Math.sin(t * .03) * .8 : 0;
+          m.rock.setAttribute("transform", "translate(" + px.toFixed(1) + " " + (py + lift).toFixed(1) + ") rotate(" + (Math.sin(t * .01) * 4).toFixed(1) + ") scale(1.7)");
+          var cs = Math.cos(dirA), sn = Math.sin(dirA);
+          [[-4, -9], [-4, 9], [10, 0]].forEach(function (o, j) {
+            var cx = px + o[0] * cs - o[1] * sn, cy = py + o[0] * sn + o[1] * cs;
+            put(m.carriers[j], cx, cy, dd + Math.sin(t * .03 + j) * 10, ph < .04 || ph > .96 ? 0 : .9);
+          });
+          var lag = 22 + Math.sin(t * .004) * 4;
+          put(m.thief, px - cs * lag, py - sn * lag, dd + Math.sin(t * .025) * 9, .9);
+          if (m.thief.c.getAttribute("href") !== "#ant") m.thief.c.setAttribute("href", "#ant");
+          put(m.victim, px, py, 0, 0);
+          return;
+        }
+        m.carriers.forEach(function (c) { c.c.setAttribute("opacity", "0"); });
+        var R = onTrail(m.ed, m.rockS);
         var nl = Math.hypot(R.nx, R.ny) || 1, side = 13, rx = R.x + R.nx / nl * side, ry = R.y + R.ny / nl * side;
         m.rock.setAttribute("transform", "translate(" + rx.toFixed(1) + " " + ry.toFixed(1) + ") scale(1.7)");
         var hideX = rx + R.nx / nl * 3, hideY = ry + R.ny / nl * 3;
@@ -504,7 +534,11 @@
     var pad = 8, k = cam.k;
     // zoomed in, labels keep their on-screen size while the nodes spread apart,
     // so zooming always makes room instead of just making the overlap bigger
-    var base = Math.min(1, home.k || 1), s = k > base ? Math.pow(base / k, .85) : 1;
+    // labels grow with zoom until they reach their natural size, then hold it
+    var s = k > 1 ? 1 / k : 1;
+    // level of detail: the main labels first; follow-ups and seeds as you zoom in
+    var deep = k / (home.k || 1);
+    host.classList.toggle("zoomdeep", deep >= 1.8);
     var list = [];
     nodes.forEach(function (n) {
       if (!n.lbl || n.hidden) return;
@@ -518,10 +552,12 @@
         n.lbl.setAttribute("text-anchor", want > 0 ? "start" : "end");
         n.lbl.setAttribute("x", (want * (n.r + 11) / s).toFixed(1));
       }
-      if (n.bud && !n.open) { n.lbl.classList.remove("lblhide"); return; }
+      var nearSel = n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n));
+      if (n.bud && !n.open && deep < 1.8) { n.lbl.classList.remove("lblhide"); return; }
+      if (!nearSel && !n.isFlip && (n.kind === "fq" || n.kind === "ans") && deep < 1.6) { n.lbl.classList.add("lblhide"); return; }
       var hgt = n.fs * s * k, x0 = want > 0 ? sx + gap : sx - gap - w;
       list.push({ n: n, x0: x0 - 3, x1: x0 + w + 3, y0: sy - hgt * .75, y1: sy + hgt * .45,
-        p: (n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n))) ? -1 : n.isFlip ? .5 : (RANK[n.kind] != null ? RANK[n.kind] : 4) });
+        p: nearSel ? -1 : n.isFlip ? .5 : (RANK[n.kind] != null ? RANK[n.kind] : 4) });
     });
     // where two labels would sit on top of each other, the more important one
     // shows and the other waits until you zoom in far enough to make room
@@ -539,7 +575,7 @@
   }
 
   /* ---------- pan, zoom, tap ---------- */
-  var pts = {}, drag = null, pinch = null;
+  var pts = {}, drag = null, pinch = null; var rockTaps = [];
   svg.addEventListener("pointerdown", function (e) {
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     var ids = Object.keys(pts);
@@ -574,6 +610,13 @@
     if (linking) { linkUp(e); drag = null; return; }
     if (drag && !drag.moved && e.type === "pointerup") {
       var t = drag.target;
+      if (t && t.__rock) {
+        // five taps, one for each Pentad, opens host mode
+        drag = null; svg.classList.remove("dragging");
+        var nowT = Date.now(); rockTaps = rockTaps.filter(function (x) { return nowT - x < 5000; }); rockTaps.push(nowT);
+        if (rockTaps.length >= 5) { rockTaps = []; if (!hostPass) hostLogin(); else drawHostBar(); }
+        return;
+      }
       while (t && t !== svg && !t.__node) t = t.parentNode;
       if (frozen) { if (t && t.__node && t.__node.kind !== "center") pickEnd(t.__node); }
       else if (t && t.__node) select(t.__node);
@@ -1656,12 +1699,12 @@
   function changePass() {
     var card = modal("Change passphrase");
     var f = h("form"), a = h("input"), b = h("input"); a.type = b.type = "password";
-    a.placeholder = "Current passphrase"; b.placeholder = "New passphrase (8+ characters)";
+    a.placeholder = "Current passphrase"; b.placeholder = "New passphrase (5+ characters)";
     var go = h("button", "btn", "Change it"); go.type = "submit"; var msg = h("p", "msg", "");
     [a, b, go, msg].forEach(function (x) { f.appendChild(x); }); card.appendChild(f);
     f.addEventListener("submit", function (e) {
       e.preventDefault();
-      if (b.value.length < 8) { msg.className = "msg err"; msg.textContent = "Use at least 8 characters."; return; }
+      if (b.value.length < 5) { msg.className = "msg err"; msg.textContent = "Use at least 5 characters."; return; }
       store.hostChangePass(a.value, b.value).then(function (ok) {
         if (!ok) { msg.className = "msg err"; msg.textContent = "The current passphrase didn\u2019t match."; return; }
         hostPass = b.value; sessionStorage.setItem(HOSTKEY, hostPass);
