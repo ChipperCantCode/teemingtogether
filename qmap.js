@@ -177,7 +177,10 @@
       }
       e.extra = Math.max(want, e.extra || 0);
     });
-    nodes.forEach(function (n) { if (n.kind === "q" || n.kind === "fq") mood(n); });
+    nodes.forEach(function (n) {
+      if (n.kind === "ans" && !n.big && (kids[n.id] || []).length) { n.big = true; n.r = 7; n.g.querySelector("circle").setAttribute("r", 7); }
+      if (n.kind === "q" || n.kind === "fq" || (n.kind === "ans" && n.big)) mood(n);
+    });
   }
   function mood(n) {
     var c = { agree: 0, disagree: 0, depends: 0 }, tot = 0;
@@ -195,7 +198,7 @@
         "stroke-dasharray": Math.max(.1, len - gap).toFixed(2) + " " + C.toFixed(2), "stroke-dashoffset": (-at).toFixed(2) }));
       at += len;
     });
-    n.g.insertBefore(g, n.g.querySelector(".pip"));
+    n.g.insertBefore(g, n.g.querySelector(".pip") || n.g.firstChild);
     n.moodG = g;
   }
 
@@ -505,14 +508,14 @@
   document.getElementById("btnHome").addEventListener("click", closePanel);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (list.classList.contains("open")) toggleList(false); else closePanel(); } });
 
-  function select(n) {
-    if (n.kind === "ans") { highlight = n; n = n.parent; } else highlight = null;
+  function select(n, own) {
+    if (n.kind === "ans" && !own && !(kids[n.id] || []).length) { highlight = n; n = n.parent; } else highlight = null;
     if (selected) selected.g.classList.remove("sel");
     selected = n; n.g.classList.add("sel");
     render();
     panel.classList.add("open"); host.classList.add("panel-open");
     focusOn(n);
-    var hash = n.kind === "q" ? "#q=" + n.data.id : n.kind === "branch" ? "#b=" + n.data.id : n.kind === "fq" ? "#r=" + n.data.id : "";
+    var hash = n.kind === "q" ? "#q=" + n.data.id : n.kind === "branch" ? "#b=" + n.data.id : (n.kind === "fq" || n.kind === "ans") ? "#r=" + n.data.id : "";
     history.replaceState(null, "", location.pathname + location.search + hash);
     inner.scrollTop = 0;
   }
@@ -556,17 +559,31 @@
 
   /* A question (Tamsin's or a follow-up): its replies, then a reply form */
   function renderThread(n, newId) {
-    var isRoot = n.kind === "q", root = isRoot ? n : n.root, q = root.data, r = n.data;
-    inner.appendChild(h("span", "eyebrow", isRoot ? n.branch.title : "follow-up question"));
-    inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
-    if (isRoot) {
+    var isRoot = n.kind === "q", isAns = n.kind === "ans", root = isRoot ? n : n.root, q = root.data, r = n.data;
+    inner.appendChild(h("span", "eyebrow", isRoot ? n.branch.title : isAns ? "an answer" : "follow-up question"));
+    if (isAns) {
+      var who0 = h("p", "who");
+      who0.appendChild(h("b", null, r.name));
+      if (r.stance && STANCE[r.stance]) who0.appendChild(h("span", "chip " + r.stance, STANCE[r.stance].label));
+      who0.appendChild(h("span", null, ago(r.created_at) + (r.edited_at ? " \u00b7 edited" : "")));
+      inner.appendChild(who0);
+      if (r.body) inner.appendChild(h("h2", "ans-body", r.body));
+      var on = h("p", "asked");
+      on.appendChild(document.createTextNode("In reply to "));
+      var up = h("button", "inline", n.parent.kind === "q" ? q.text : clip(n.parent.data.body, 60));
+      up.type = "button"; up.addEventListener("click", function () { select(n.parent, true); });
+      on.appendChild(up);
+      inner.appendChild(on);
+      if (r.source) inner.appendChild(origin(r));
+    } else inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
+    if (isAns) { /* header done above */ } else if (isRoot) {
       if (q.note) inner.appendChild(h("p", "note", q.note));
       if (q.guess) inner.appendChild(h("p", "guess", "This statement wasn\u2019t read aloud on the call, so the wording is reconstructed from the conversation."));
     } else {
       var by = h("p", "asked");
       by.appendChild(document.createTextNode("Asked by " + r.name + ", " + ago(r.created_at) + ", on "));
       var back = h("button", "inline", n.parent.kind === "q" ? q.text : clip(n.parent.data.body, 60));
-      back.type = "button"; back.addEventListener("click", function () { select(n.parent); });
+      back.type = "button"; back.addEventListener("click", function () { select(n.parent, true); });
       by.appendChild(back);
       if (r.edited_at) by.appendChild(document.createTextNode(" (edited)"));
       inner.appendChild(by);
@@ -590,7 +607,7 @@
     var answers = children.filter(function (c) { return c.kind !== "question"; });
     var follows = children.filter(function (c) { return c.kind === "question"; });
 
-    var stanceOK = isRoot && q.stance;
+    var stanceOK = (isRoot && q.stance) || isAns;
     if (stanceOK) {
       var c = { agree: 0, disagree: 0, depends: 0 }, tot = 0;
       answers.forEach(function (a) { if (c[a.stance] != null) { c[a.stance]++; tot++; } });
@@ -636,6 +653,13 @@
           box.querySelector("textarea").focus();
         });
         who.appendChild(eb);
+      }
+      var an = byId["r:" + a.id], nk = countAll("r:" + a.id);
+      if (an) {
+        var rb = h("button", "more replyto", nk ? nk + (nk === 1 ? " reply" : " replies") + " \u2192" : "Reply");
+        rb.type = "button";
+        rb.addEventListener("click", function () { select(an, true); });
+        li.appendChild(rb);
       }
       if (a.id === newId || (highlight && highlight.data === a)) li.classList.add("new");
       ul.appendChild(li);
@@ -851,7 +875,7 @@
       btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving\u2026";
       localStorage.setItem("qmap:name", name.value.trim());
       store.add({
-        question_id: root.data.id, parent_id: n.kind === "fq" ? n.data.id : null, kind: mode,
+        question_id: root.data.id, parent_id: n.kind === "q" ? null : n.data.id, kind: mode,
         name: name.value, stance: mode === "answer" ? chosen : null, body: body
       }).then(function (row) {
         ingest([row], true);
@@ -901,7 +925,7 @@
   requestAnimationFrame(frame);
   function openFromHash() {
     var m = location.hash.match(/^#(q|b|r)=([\w-]+)/);
-    if (m && byId[m[1] + ":" + m[2]]) select(byId[m[1] + ":" + m[2]]);
+    if (m && byId[m[1] + ":" + m[2]]) select(byId[m[1] + ":" + m[2]], true);
   }
   var known = localStorage.getItem("qmap:name");
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
