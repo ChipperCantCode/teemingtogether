@@ -356,7 +356,7 @@
   var rockCard = null, rockCardT = 0;
   function petRock(R) {
     var key = "qmap:pets:" + R.name.toLowerCase(), pets = 0;
-    try { pets = (parseInt(localStorage.getItem(key), 10) || 0) + 1; localStorage.setItem(key, String(pets)); } catch (e) { pets = 1; }
+    if (!R.count) try { pets = (parseInt(localStorage.getItem(key), 10) || 0) + 1; localStorage.setItem(key, String(pets)); } catch (e) { pets = 1; }
     var mood = R.name + " remembers.";
     if (pets >= 100) mood = R.name + " has ascended.";
     else if (pets >= 30) mood = R.name + " considers you family.";
@@ -369,9 +369,9 @@
     var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Close");
     x.addEventListener("click", function () { rockCard.hidden = true; });
     rockCard.appendChild(x);
-    var who = h("p", "who"); who.appendChild(h("span", "rockface", "\u2267\u1d17\u2266")); who.appendChild(document.createTextNode(" " + R.name)); rockCard.appendChild(who);
+    var who = h("p", "who"); who.appendChild(h("span", "rockface", R.face || "\u2267\u1d17\u2266")); who.appendChild(document.createTextNode(" " + R.name)); rockCard.appendChild(who);
     rockCard.appendChild(h("p", "job", R.hint));
-    rockCard.appendChild(h("p", "home", "Petted " + pets + " time" + (pets === 1 ? "" : "s") + ". " + mood));
+    rockCard.appendChild(h("p", "home", R.count || "Petted " + pets + " time" + (pets === 1 ? "" : "s") + ". " + mood));
     if (R.link) {
       var a = h("a", "rocklink", R.link.text + " \u2197"); a.href = R.link.href; a.target = "_blank"; a.rel = "noopener";
       rockCard.appendChild(a);
@@ -379,12 +379,46 @@
     rockCard.hidden = false;
     // the happy face settles back to how they feel about you
     var face = rockCard.querySelector(".rockface");
-    setTimeout(function () { face.textContent = ROCKFACES[Math.min(Math.floor(pets / 5), ROCKFACES.length - 1)]; }, 900);
+    if (!R.face) setTimeout(function () { face.textContent = ROCKFACES[Math.min(Math.floor(pets / 5), ROCKFACES.length - 1)]; }, 900);
     clearTimeout(rockCardT); rockCardT = setTimeout(function () { rockCard.hidden = true; }, 6000);
   }
   function makeRock(kind) {
     var r = el("path", { d: ROCK_D, fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8", "class": "hostrock" });
     r.__rock = kind; return r;
+  }
+  /* A patch of grass you can touch (Chipper: "we have petting rocks now, so we
+     should have touching grass"). It sits in the quietest spot near the middle. */
+  var grassCount = 0; try { grassCount = parseInt(localStorage.getItem("qmap:grass"), 10) || 0; } catch (e) {}
+  var GRASS_LINES = ["You touched grass. Well done.", "Grass, touched. Again.", "The grass appreciates you.", "This is a very small yard. Trees and forests are bigger, and they\u2019re out there too.", "You are now an expert grass toucher."];
+  var grass = (function () {
+    var best = null, bestD = -1;
+    for (var k = 0; k < 48; k++) {
+      // lower half only, so the toolbar card never covers it
+      var ang = .25 + k / 48 * (Math.PI - .5), rr = 140 + (k % 3) * 45, x = Math.cos(ang) * rr, y = Math.sin(ang) * rr, d = 1e9;
+      nodes.forEach(function (n) { if (n.kind !== "center") d = Math.min(d, Math.hypot(n.x0 - x, n.y0 - y)); });
+      edges.forEach(function (e) { for (var f = .25; f < 1; f += .25) d = Math.min(d, Math.hypot(e.a.x0 + (e.b.x0 - e.a.x0) * f - x, e.a.y0 + (e.b.y0 - e.a.y0) * f - y) + 10); });
+      if (d > bestD) { bestD = d; best = { x: x, y: y }; }
+    }
+    var g = el("g", { "class": "grass", transform: "translate(" + best.x.toFixed(1) + " " + best.y.toFixed(1) + ") scale(1.5)" });
+    var hit = el("ellipse", { cx: 0, cy: -4, rx: 22, ry: 12, fill: "transparent" }); g.appendChild(hit);
+    g.appendChild(el("ellipse", { cx: 0, cy: 1, rx: 19, ry: 3.2, fill: "#6f9b2f", opacity: ".25" }));
+    for (var i = 0; i < 15; i++) {
+      var bx = -16 + i * 2.3 + (i % 2) * .8, hgt = 9 + ((i * 7) % 6) * 1.6, lean = ((i * 5) % 7 - 3) * 1.1;
+      var b = el("path", { d: "M" + (bx - 1).toFixed(1) + " 0 Q" + (bx + lean * .4).toFixed(1) + " " + (-hgt * .6).toFixed(1) + " " + (bx + lean).toFixed(1) + " " + (-hgt).toFixed(1) + " Q" + (bx + lean * .3 + .6).toFixed(1) + " " + (-hgt * .5).toFixed(1) + " " + (bx + 1).toFixed(1) + " 0Z",
+        fill: i % 3 ? "#5f8f2f" : "#7bab3c", "class": "blade" });
+      b.style.animationDelay = (-(i * .37) % 3).toFixed(2) + "s";
+      g.appendChild(b);
+    }
+    var lbl = el("text", { x: 0, y: 11, "text-anchor": "middle", "class": "grasslbl" }); lbl.textContent = "touch me"; g.appendChild(lbl);
+    var t = el("title"); t.textContent = "A patch of grass. Touch it."; g.appendChild(t);
+    [g].concat([].slice.call(g.childNodes)).forEach(function (c) { c.__grass = true; });
+    gEdges.appendChild(g);
+    return g;
+  })();
+  function touchGrass() {
+    grassCount++; try { localStorage.setItem("qmap:grass", String(grassCount)); } catch (e) {}
+    grass.classList.remove("touched"); void grass.getBoundingClientRect(); grass.classList.add("touched");
+    petRock({ name: "Grass", face: "\u2618", hint: GRASS_LINES[(grassCount - 1) % GRASS_LINES.length], count: "Touched " + grassCount + " time" + (grassCount === 1 ? "" : "s") + " from this device." });
   }
   function liveTrails() { var l = trails.filter(function (e) { return !e.b.bud || e.b.open; }); return l.length > 1 ? l : trails; }
   function pickSpot(m) {
@@ -995,7 +1029,7 @@
   }
   function startHold(e) {
     if (frozen || Object.keys(pts).length > 1) return;
-    if (e.target && e.target.__rock) return;          // the rocks keep their own taps (and the host door)
+    if (e.target && (e.target.__rock || e.target.__grass)) return;          // the rocks keep their own taps (and the host door)
     var it = antNear(e.clientX, e.clientY); if (!it) return;
     var a = it.a;
     hold = { it: it, x: e.clientX, y: e.clientY, href: a.c.getAttribute("href"), t0: performance.now() };
@@ -1097,6 +1131,7 @@
     }
     if (drag && !drag.moved && e.type === "pointerup") {
       var t = drag.target;
+      if (t && t.__grass) { drag = null; svg.classList.remove("dragging"); touchGrass(); return; }
       if (t && t.__rock === "decoy") {
         drag = null; svg.classList.remove("dragging");
         t.__m.wig = performance.now() + 700;
