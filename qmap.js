@@ -72,6 +72,18 @@
     leaf.appendChild(el("path", { d: "M2.2-1.2C3-6 8-7.5 10-6.5C8.5-3 5-1 2.2-1.2Z", fill: "#7fb236" }));
     leaf.appendChild(el("path", { d: "M2.6-1.5L9-6", stroke: "#5c8a22", "stroke-width": ".35" }));
     d.appendChild(leaf);
+    // an enlightened ant: gold, with a soft glow around it
+    var zf = el("filter", { id: "zenglow", x: "-200%", y: "-200%", width: "500%", height: "500%" });
+    zf.appendChild(el("feGaussianBlur", { stdDeviation: "2.2" }));
+    d.appendChild(zf);
+    var zen = el("g", { id: "zenant" });
+    zen.appendChild(el("circle", { r: "11", fill: "#fff1c2", opacity: ".5", filter: "url(#zenglow)" }));
+    zen.appendChild(el("circle", { r: "6", fill: "#ffd76a", opacity: ".6", filter: "url(#zenglow)" }));
+    zen.appendChild(el("path", { d: "M-1 0L-2.6-2.7M-1 0L-2.6 2.7M0 0L-.2-3M0 0L-.2 3M1 0L2.5-2.5M1 0L2.5 2.5M3 -.6L4.6-2M3 .6L4.6 2", stroke: "#b07a1a", "stroke-width": ".55", fill: "none", "stroke-linecap": "round" }));
+    zen.appendChild(el("ellipse", { cx: "-3.3", cy: "0", rx: "2.5", ry: "1.75", fill: "#e8b04a" }));
+    zen.appendChild(el("ellipse", { cx: "0", cy: "0", rx: "1.5", ry: "1", fill: "#e8b04a" }));
+    zen.appendChild(el("circle", { cx: "2.5", cy: "0", r: "1.25", fill: "#e8b04a" }));
+    d.appendChild(zen);
     return d;
   }
   function rad(deg) { return deg * Math.PI / 180; }
@@ -351,13 +363,148 @@
     }
   }
   syncDecoys();
+
+  /* Enlightened ants (Inani's idea, Chipper's rule): enjoyable disagreement
+     enlightens ants. Each time a question gathers another agree-and-disagree pair
+     (up to 3), an ant on a nearby trail glows gold and floats around the question
+     for about 25 seconds, then rises and settles as a tiny gold star in the sky
+     behind the map, so the floating never piles up. Stars stay, one per pair. */
+  var gStars = el("g", { "class": "zenstars" }); world.insertBefore(gStars, world.firstChild);
+  // enlightenment obscures a little: the glowing ant drifts over the labels in a warm haze
+  var gZen = el("g", { "class": "zenlayer" }); world.appendChild(gZen);
+  var zenSeen = {}; try { zenSeen = JSON.parse(localStorage.getItem("qmap:zen") || "{}"); } catch (e) {}
+  var zenHave = {}, zenQueue = [], zenLive = 0, ZEN_LIFE = 25000, ZEN_RISE = 4500;
+  function zenLevel(n) {
+    var a = 0, d = 0;
+    (kids[n.id] || []).forEach(function (r) { if (r.kind !== "question") { if (r.stance === "agree") a++; if (r.stance === "disagree") d++; } });
+    return Math.min(3, a, d);
+  }
+  function starSpot(n, k) {
+    var px = n.parent ? n.parent.x0 : 0, py = n.parent ? n.parent.y0 : 0;
+    var out = Math.atan2(n.y0 - py, n.x0 - px) + (k - 1) * .5;
+    return { x: n.x0 + Math.cos(out) * (58 + k * 9), y: n.y0 + Math.sin(out) * (58 + k * 9) };
+  }
+  function addStar(n, k) {
+    var p = starSpot(n, k);
+    var st = el("circle", { "class": "zenstar", cx: p.x.toFixed(1), cy: p.y.toFixed(1), r: "1.7" });
+    st.style.animationDelay = (-Math.random() * 6).toFixed(2) + "s";
+    gStars.appendChild(st);
+  }
+  function syncZen() {
+    nodes.forEach(function (n) {
+      if (n.kind !== "q" && n.kind !== "fq") return;
+      var lv = zenLevel(n), have = zenHave[n.id] || 0;
+      for (var k = have; k < lv; k++) {
+        if (reduce || (zenSeen[n.id] || 0) > k) addStar(n, k);
+        else zenQueue.push({ n: n, k: k });
+      }
+      zenHave[n.id] = Math.max(have, lv);
+    });
+  }
+  function zenStart(t) {
+    var z = zenQueue.shift(), n = z.n;
+    // a nearby ant: one on the trail leading into this question
+    var ed = trails.filter(function (e) { return e.b === n; })[0];
+    var p = ed ? onTrail(ed, .8) : { x: n.x + 20, y: n.y };
+    zenLive++;
+    var za = antUse("#zenant", 1.5); gZen.appendChild(za.c);   // floats above the labels
+    crew.push({ kind: "zen", n: n, k: z.k, a: za, t0: t, sx: p.x, sy: p.y, ph: Math.random() * 6.3, lx: p.x, ly: p.y });
+  }
+  function zenFrame(m, t) {
+    var age = t - m.t0, n = m.n, x, y, sc = 1.5, op = .95;
+    if (age < ZEN_LIFE) {
+      // lifts off the trail, then floats in slow loops around the question
+      var lift = Math.min(1, age / 2500), e = lift * lift * (3 - 2 * lift);
+      var fx = n.x + Math.cos(age * .00055 + m.ph) * 34 + Math.sin(age * .0013) * 9;
+      var fy = n.y + Math.sin(age * .0008 + m.ph) * 26 - 6 + Math.sin(age * .002) * 4;
+      x = m.sx + (fx - m.sx) * e; y = m.sy + (fy - m.sy) * e;
+      op = .95 * Math.min(1, age / 600);
+    } else {
+      var r = Math.min(1, (age - ZEN_LIFE) / ZEN_RISE), er = r * r * (3 - 2 * r), S = starSpot(n, m.k);
+      if (m.rx == null) { m.rx = m.lx; m.ry = m.ly; }
+      x = m.rx + (S.x - m.rx) * er; y = m.ry + (S.y - m.ry) * er - Math.sin(r * Math.PI) * 30;
+      sc = 1.5 - 1.2 * er; op = .95 * (1 - Math.max(0, (r - .75) / .25));
+      if (r >= 1) {
+        m.kind = "gone"; m.a.c.remove(); zenLive--;
+        addStar(n, m.k);
+        zenSeen[n.id] = Math.max(zenSeen[n.id] || 0, m.k + 1);
+        try { localStorage.setItem("qmap:zen", JSON.stringify(zenSeen)); } catch (er2) {}
+        return;
+      }
+    }
+    var ang = Math.atan2(y - m.ly, x - m.lx) * 180 / Math.PI;
+    if (Math.abs(x - m.lx) + Math.abs(y - m.ly) < .01) ang = m.la || 0;
+    m.lx = x; m.ly = y; m.la = ang;
+    m.a.sc = sc; put(m.a, x, y, ang, op);
+  }
+
+  /* Wanderers: now and then an ant leaves the trails and explores. There is one
+     wanderer to start and one more for every 10 replies (up to 5), so the map
+     gets more curious as it grows. A brand-new reply or connection calls a
+     resting wanderer, which goes to see it first. */
+  var wanderers = 0, beacons = [];
+  function syncWander() {
+    if (!trails.length || reduce) return;
+    var replies = nodes.filter(function (n) { return n.kind === "ans" || n.kind === "fq"; }).length;
+    var want = Math.min(5, 1 + Math.floor(replies / 10));
+    for (; wanderers < want; wanderers++) crew.push({ kind: "wander", a: antUse("#ant", 1.2), rest: 6000 + wanderers * 9000 + Math.random() * 15000, seed: Math.random() * 99 });
+  }
+  syncWander();
+  function mapBox() {
+    var b = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 };
+    nodes.forEach(function (n) { if (n.kind === "branch" || n.kind === "q") { b.x0 = Math.min(b.x0, n.x); b.y0 = Math.min(b.y0, n.y); b.x1 = Math.max(b.x1, n.x); b.y1 = Math.max(b.y1, n.y); } });
+    return b;
+  }
+  function wanderFrame(m, t) {
+    var dt = Math.min(60, t - (m.lt || t)); m.lt = t;
+    if (!m.out) {
+      m.a.c.setAttribute("opacity", "0");
+      if (beacons.length && !m.called) { m.rest = Math.min(m.rest, t + 300); m.called = true; }
+      if (t < m.rest) return;
+      // set off from a random trail, visit a few spots (a new reply first, if any), then go home
+      var tr = liveTrails(), ed = tr[Math.floor(Math.random() * tr.length)], p = onTrail(ed, .3 + Math.random() * .4);
+      var B = mapBox(), goals = [];
+      if (beacons.length) goals.push({ n: beacons.shift() });
+      for (var i = goals.length; i < 2 + Math.floor(Math.random() * 3); i++) goals.push({ x: B.x0 - 60 + Math.random() * (B.x1 - B.x0 + 120), y: B.y0 - 60 + Math.random() * (B.y1 - B.y0 + 120) });
+      var home = tr[Math.floor(Math.random() * tr.length)];
+      goals.push({ home: home, s: .3 + Math.random() * .4 });
+      m.out = true; m.called = false; m.x = p.x; m.y = p.y; m.h = rad(p.ang); m.goals = goals; m.pause = 0; m.fade = 0;
+    }
+    var g = m.goals[0], gx, gy;
+    if (g.n) { gx = g.n.x; gy = g.n.y + 12; }
+    else if (g.home) { var hp = onTrail(g.home, g.s); gx = hp.x; gy = hp.y; }
+    else { gx = g.x; gy = g.y; }
+    var dx = gx - m.x, dy = gy - m.y, dist = Math.hypot(dx, dy);
+    if (m.pause > 0) {
+      // stops to sniff around
+      m.pause -= dt;
+      put(m.a, m.x, m.y, m.h * 180 / Math.PI + Math.sin(t * .02) * 30, .9);
+      return;
+    }
+    if (dist < 6) {
+      m.goals.shift();
+      if (!m.goals.length) { m.out = false; m.rest = t + 25000 + Math.random() * 35000; m.a.c.setAttribute("opacity", "0"); return; }
+      m.pause = 700 + Math.random() * 1500;
+      return;
+    }
+    var want = Math.atan2(dy, dx), diff = Math.atan2(Math.sin(want - m.h), Math.cos(want - m.h));
+    m.h += diff * .06 + Math.sin(t * .0023 + m.seed) * .05;
+    var sp = .012 * dt;
+    m.x += Math.cos(m.h) * sp; m.y += Math.sin(m.h) * sp;
+    var fadeIn = Math.min(1, (m.fade += dt) / 500);
+    var last = m.goals.length === 1 && g.home ? Math.min(1, dist / 30) : 1;
+    put(m.a, m.x, m.y, m.h * 180 / Math.PI, .9 * fadeIn * last);
+  }
   function rockAt(ed, s) {
     var R = onTrail(ed, s), nl = Math.hypot(R.nx, R.ny) || 1;
     return { x: R.x + R.nx / nl * 13, y: R.y + R.ny / nl * 13 };
   }
   function crewFrame(t) {
     if (reduce) t = 2500;
+    while (zenQueue.length && zenLive < 2) zenStart(t);
     crew.forEach(function (m) {
+      if (m.kind === "zen") return zenFrame(m, t);
+      if (m.kind === "wander") return wanderFrame(m, t);
       if (m.kind === "spin") {
         var th = t * m.sp, x = m.n.x + m.ox + Math.cos(th) * m.r, y = m.n.y + m.oy + Math.sin(th) * m.r * .8;
         put(m.a, x, y, th * 180 / Math.PI + (m.sp > 0 ? 90 : -90));
@@ -483,7 +630,10 @@
         return true;
       });
     }
-    if (added) { heat(); applyRealms(); syncDecoys(); }
+    if (added) {
+      heat(); applyRealms(); syncDecoys(); syncZen(); syncWander();
+      if (fresh) rs.forEach(function (r) { var n = byId["r:" + r.id]; if (n && beacons.length < 3) beacons.push(n); });
+    }
     return added;
   }
   function countAll(key) {
@@ -1339,6 +1489,12 @@
     var q = n.data, L = q.lens && Q.lenses && Q.lenses[q.lens];
     if (!L) return null;
     var box = h("div", "flipbox"), mine = FLIPS[n.id] || [];
+    if (netFlipped().indexOf(q.lens) >= 0) {
+      var ln = h("p", "lensnote");
+      ln.appendChild(h("b", null, "Seen through " + L.flip + ": "));
+      ln.appendChild(document.createTextNode(L.flipGist + ". You flipped " + L.name + " in the network."));
+      box.appendChild(ln);
+    }
     var open = h("button", "flipbtn", mine.length ? "\u21c4 The Flip (" + mine.length + ")" : "\u21c4 Try the flip"); open.type = "button";
     var hint = h("p", "flip-hint", "Best after you\u2019ve answered. Every assumption can be turned over.");
     var body = h("div", "flip-body"); body.hidden = true;
@@ -1608,7 +1764,19 @@
     Object.keys(FLIPS).forEach(function (k) { var n = byId[k]; if (n && n.data.lens && FLIPS[k].length) c[n.data.lens] = (c[n.data.lens] || 0) + FLIPS[k].length; });
     return c;
   }
-  function openNet() { if (window.QNet) { if (selected) closePanel(); chooser.hidden = true; QNet.open({ flips: lensFlips }); } }
+  function openNet() { if (window.QNet) { if (selected) closePanel(); chooser.hidden = true; QNet.open({ flips: lensFlips, onClose: lensGlow }); } }
+  /* Bridge back from the network view: statements that lean on a belief you
+     flipped there get a soft gold ring, and their panel says what lens they are
+     now seen through. The map itself stays put. */
+  // beliefs flipped in the network view (saved there as as0..as2, in Tamsin's order)
+  function netFlipped() {
+    var st = {}; try { st = JSON.parse(localStorage.getItem("qmap:net") || "{}"); } catch (e) {}
+    return ["perfectibility", "human-flaw", "separation"].filter(function (id, i) { return st["as" + i]; });
+  }
+  function lensGlow() {
+    var on = netFlipped();
+    nodes.forEach(function (n) { if (n.g && n.data && n.data.lens) n.g.classList.toggle("lensflip", on.indexOf(n.data.lens) >= 0); });
+  }
   try { var saved = JSON.parse(localStorage.getItem("qmap:path") || "null"); if (saved) { var sp = PATHS.filter(function (x) { return x.id === saved.id; })[0]; if (sp) tour = { p: sp, i: Math.min(saved.i, sp.steps.length - 1) }; } } catch (e) {}
 
   var startBtn = h("button", "startbtn", "\u2726 Start here"); startBtn.type = "button";
@@ -1844,6 +2012,7 @@
   }
   var known = localStorage.getItem("qmap:name");
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
+  lensGlow();
   store.list().then(function (rs) { ingest(rs, false); return store.links().then(ingestLinks, function () {}); })
     .catch(function () { modeEl.hidden = false; modeEl.textContent = "Couldn\u2019t load replies right now"; })
     .then(openFromHash)

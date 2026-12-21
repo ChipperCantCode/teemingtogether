@@ -44,12 +44,16 @@ window.QNet = (function () {
 
   function open(opts) {
     if (opts && opts.flips) flipCount = opts.flips;
+    if (opts && opts.onClose) onClose = opts.onClose;
     if (!box) build();
     box.hidden = false;   // visible first, so label sizes can be measured
     draw();
     document.body.classList.add("netopen");
   }
-  function close() { if (box) box.hidden = true; document.body.classList.remove("netopen"); cancelAnimationFrame(raf); raf = 0; }
+  var onClose = null;
+  function close() { if (box) box.hidden = true; document.body.classList.remove("netopen"); cancelAnimationFrame(raf); raf = 0; if (onClose) onClose(); }
+  // the beliefs this person has flipped here, so the main map can glow the statements that lean on them
+  function flipped() { return ASSUME.filter(function (d, i) { return state["as" + i]; }).map(function (d) { return d.id; }); }
 
   function build() {
     box = h("div", "qnet"); box.hidden = true;
@@ -315,5 +319,5 @@ window.QNet = (function () {
     }
     info.hidden = false;
   }
-  return { open: open, close: close };
+  return { open: open, close: close, flipped: flipped };
 })();
