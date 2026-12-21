@@ -9,8 +9,7 @@
 (function () {
   "use strict";
   var Q = window.QMAP, store = window.QStore, GEO = window.QGeo || { on: false };
-  // Mouse's added branches only show in Mouse's version
-  if (!GEO.on) Q = Object.assign({}, Q, { branches: Q.branches.filter(function (b) { return !b.by; }) });
+
   var NS = "http://www.w3.org/2000/svg";
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STANCE = {
