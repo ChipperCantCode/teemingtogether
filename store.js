@@ -25,7 +25,7 @@ window.QStore = (function () {
   var db = window.QMAP_DB;
   var shared = !!(db.url && db.anonKey);
   var LS = "qmap:" + db.room, KEYS = "qmap:keys:" + db.room;
-  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at,source,source_at";
+  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at,source,source_at,geometry";
 
   function local() {
     try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { return []; }
@@ -74,6 +74,7 @@ window.QStore = (function () {
         stance: r.stance || null,
         body: String(r.body || "").trim().slice(0, 2000)
       };
+      if (r.geometry) row.geometry = r.geometry;
       if (r.draft_id) { row.draft_id = r.draft_id; row.source = r.source || "call"; row.source_at = r.source_at || null; }
       if (!shared) {
         row.id = "local-" + Date.now();

@@ -8,7 +8,9 @@
    Data comes from questions.js; replies are saved through store.js. */
 (function () {
   "use strict";
-  var Q = window.QMAP, store = window.QStore;
+  var Q = window.QMAP, store = window.QStore, GEO = window.QGeo || { on: false };
+  // Mouse's added branches only show in Mouse's version
+  if (!GEO.on) Q = Object.assign({}, Q, { branches: Q.branches.filter(function (b) { return !b.by; }) });
   var NS = "http://www.w3.org/2000/svg";
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STANCE = {
@@ -633,6 +635,7 @@
       inner.appendChild(h("span", "sub-eyebrow", "Follow-up questions"));
       inner.appendChild(tendrils(follows.map(function (f) { return { label: f.body, node: byId["r:" + f.id], count: countAll("r:" + f.id) }; })));
     }
+    if (GEO.on) { var hm = GEO.heat(answers); if (hm) inner.appendChild(hm); }
     inner.appendChild(h("span", "sub-eyebrow", "Answers"));
     var ul = h("ul", "replies");
     if (!answers.length) ul.appendChild(h("li", "empty", follows.length ? "No answers yet." : "No replies yet. Be the first tendril."));
@@ -644,6 +647,7 @@
       li.appendChild(who);
       if (a.body) li.appendChild(h("p", null, a.body));
       if (a.source) li.appendChild(origin(a));
+      if (a.geometry && GEO.on) li.appendChild(GEO.show(a.geometry));
       if (store.canEdit(a.id)) {
         var eb = h("button", "edit", "Edit");
         eb.type = "button";
@@ -834,6 +838,7 @@
         mode = i ? "question" : "answer";
         mA.setAttribute("aria-pressed", String(!i)); mQ.setAttribute("aria-pressed", String(!!i));
         stBox.hidden = !stanceOK || !!i;
+        if (geoPick) geoPick.hidden = !!i;
         text.placeholder = i ? "Your question\u2026" : stanceOK ? "Say why\u2026" : "Your answer\u2026";
         btn.textContent = i ? "Add your question" : "Add your answer";
       });
@@ -858,7 +863,10 @@
     text.placeholder = stanceOK ? "Say why\u2026" : "Your answer\u2026"; text.maxLength = 2000;
     btn.type = "submit";
     var msg = h("p", "msg", store.shared ? "" : "Preview mode: replies are saved in this browser only.");
-    form.appendChild(name); form.appendChild(text); form.appendChild(btn); form.appendChild(msg);
+    var geoPick = GEO.on && stanceOK ? GEO.picker() : null;
+    form.appendChild(name); form.appendChild(text);
+    if (geoPick) form.appendChild(geoPick);
+    form.appendChild(btn); form.appendChild(msg);
 
     // People who were on the call get offered what they said there.
     form.callBox = h("div", "callbox");
@@ -875,12 +883,13 @@
       var body = text.value.trim();
       if (!name.value.trim()) { msg.className = "msg err"; msg.textContent = "Please add your first name."; name.focus(); return; }
       if (mode === "question" && !body) { msg.className = "msg err"; msg.textContent = "Type your question first."; text.focus(); return; }
-      if (mode === "answer" && !body && !chosen) { msg.className = "msg err"; msg.textContent = stanceOK ? "Pick agree, disagree or it depends, or write a few words." : "Write a few words first."; text.focus(); return; }
+      if (mode === "answer" && !body && !chosen && !(geoPick && geoPick.get())) { msg.className = "msg err"; msg.textContent = stanceOK ? "Pick agree, disagree or it depends, or write a few words." : "Write a few words first."; text.focus(); return; }
       btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving\u2026";
       localStorage.setItem("qmap:name", name.value.trim());
       store.add({
         question_id: root.data.id, parent_id: n.kind === "q" ? null : n.data.id, kind: mode,
-        name: name.value, stance: mode === "answer" ? chosen : null, body: body
+        name: name.value, stance: mode === "answer" ? chosen : null, body: body,
+        geometry: mode === "answer" && geoPick ? geoPick.get() : null
       }).then(function (row) {
         ingest([row], true);
         render(row.id);
