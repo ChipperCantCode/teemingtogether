@@ -683,3 +683,8 @@ body.hosting .helpbtn{bottom:64px}
   .helpbtn,.mousebtn,.qtools button{background:rgba(255,255,255,.95)}
 }
 .qpanel .foldback{margin:2px 0 16px}
+/* levels: a statement's replies tuck away until you open or zoom into it */
+.qmap .node,.qmap .reply{transition:opacity .45s}
+.qmap .lodoff{opacity:0!important;pointer-events:none!important}
+.qmap .edges path{transition:opacity .45s}
+.qmap.zoomdeep .node.bud .lbl.lblhide{opacity:0}
