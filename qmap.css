@@ -108,6 +108,9 @@
 /* List view */
 .qlist{position:absolute;inset:0;overflow:auto;background:rgba(251,246,238,.97);z-index:4;padding:90px 22px 70px;display:none}
 .qlist.open{display:block}
+/* While the list is open, keep the Map view button on top of it so people can get back to the map; the other map buttons hide. */
+.qmap.listing .qtools{z-index:5}
+.qmap.listing .qtools button:not(#btnList){display:none}
 .qlist .wrap{max-width:760px}
 .qlist .eyebrow{font:500 11.5px var(--mono);letter-spacing:.22em}
 .qlist h2{font-family:var(--cinzel);font-weight:500;letter-spacing:.05em}
