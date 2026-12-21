@@ -173,3 +173,30 @@
 .qpanel button.replyto{margin-top:4px;color:#2f6b4f;font-size:13px}
 .qpanel h2.ans-body{font-size:clamp(20px,2.2vw,24px);font-style:normal}
 .callbox:empty{display:none}
+
+/* Mouse's version: the Geometry of Assumptions */
+.mousebtn{position:fixed;left:16px;bottom:66px;z-index:40;height:40px;min-width:40px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0 12px;border-radius:999px;border:1px solid rgba(29,78,92,.2);background:rgba(255,255,255,.85);backdrop-filter:blur(6px);font:500 14px var(--font);color:var(--ink);text-decoration:none;box-shadow:0 6px 18px -10px rgba(29,78,92,.6)}
+.mousebtn:hover{background:#fff}
+body:not(.mouse-mode) .mousebtn{font-size:20px;padding:0}
+.helpbox{bottom:116px}
+@media (max-width:760px){body:has(.qmap.panel-open) .mousebtn{display:none}}
+.geo-pick{margin:0 0 10px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff}
+.geo-pick summary{cursor:pointer;font:500 14px var(--font);color:#b8577f}
+.geo-pick input{display:block;width:100%;box-sizing:border-box;margin:8px 0 0;font:14px var(--font);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.geo-help{font-size:13px;color:#7b8f95;margin:6px 0 8px;line-height:1.45}
+.geo{display:grid;grid-template-columns:auto auto;gap:4px 6px;align-items:stretch;justify-content:start;margin:4px 0}
+.geo-y{display:flex;flex-direction:column;justify-content:space-between;font-size:10.5px;color:#7b8f95;text-align:right;line-height:1.1}
+.geo-y span:nth-child(2),.geo-x span:nth-child(2){font-style:italic;opacity:.8}
+.geo-x{display:flex;justify-content:space-between;font-size:10.5px;color:#7b8f95;gap:6px}
+.geo-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px}
+.geo-grid .cell{display:block;border-radius:4px;background:rgba(127,127,127,.12);border:0;padding:0}
+.geo-grid .cell.on{background:#b8577f}
+.geo-grid.pick{width:210px}
+.geo-grid.pick .cell{height:34px;cursor:pointer}
+.geo-grid.mini{width:110px}
+.geo-grid.mini .cell{height:16px;border-radius:3px}
+.geo.big .geo-y{font-size:11.5px}
+.geo-show{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:flex-start;margin:6px 0 2px}
+.geo-words p{margin:0 0 2px!important;font-size:13.5px}
+.geo-words b{font-weight:600;color:#b8577f}
+.geo-heat{margin:10px 0 4px}
