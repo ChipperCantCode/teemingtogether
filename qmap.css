@@ -659,3 +659,7 @@ body.hosting .helpbtn{bottom:64px}
 .qfold .note{font-size:13px;color:#5d7177;margin-top:10px}
 .qfold .edit-btns{margin-top:12px}
 @media (prefers-reduced-motion:reduce){.qmap .node.pocket .ring{animation:none}}
+/* named rocks you can pet (Gerald and friends) */
+.rockcard .rockface{font-family:system-ui,sans-serif;font-style:normal;color:#7d6e60;margin-right:2px}
+.rockcard .rocklink{display:inline-block;margin-top:6px;font-size:13px;color:#2f6b4f;text-decoration:underline;text-underline-offset:3px}
+.rockcard[hidden]{display:none}
