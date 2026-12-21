@@ -1786,7 +1786,7 @@
   var listInner = document.getElementById("qlistInner");
   function buildList() {
     listInner.textContent = "";
-    listInner.appendChild(h("span", "eyebrow", "From the Teeming call \u00b7 Dec 20"));
+    listInner.appendChild(h("span", "eyebrow", "Teeming Together"));
     listInner.appendChild(h("h2", null, Q.center.title));
     listInner.appendChild(h("p", null, Q.center.intro));
     listInner.appendChild(h("p", "credit", CREDIT));
