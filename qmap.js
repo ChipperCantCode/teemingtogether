@@ -817,12 +817,28 @@
         li.appendChild(said); li.appendChild(orig);
       }
       cb.addEventListener("change", function () { li.classList.toggle("off", !cb.checked); });
-      items.push({ d: d, cb: cb, ta: ta });
+      var it = { d: d, cb: cb, ta: ta, li: li };
+      var hide = h("button", "more not-map", "Not for the map"); hide.type = "button";
+      hide.addEventListener("click", function () { dismiss([it]); });
+      li.appendChild(hide);
+      items.push(it);
       box.appendChild(li);
     });
     var row = h("div", "edit-btns"), go = h("button", "btn", "Add to the map"), no = h("button", "btn ghost", "Not now"), msg = h("p", "msg", "");
-    go.type = no.type = "button";
-    row.appendChild(go); row.appendChild(no); box.appendChild(row); box.appendChild(msg);
+    var none = h("button", "btn ghost", "None of these");
+    go.type = no.type = none.type = "button";
+    row.appendChild(go); row.appendChild(no); row.appendChild(none); box.appendChild(row); box.appendChild(msg);
+    /* "Not for the map": hide drafts for good (they're kept, just not offered again) */
+    function dismiss(list) {
+      msg.className = "msg"; msg.textContent = "";
+      store.dismissDrafts(Nm, list.map(function (it) { return String(it.d.id); })).then(function () {
+        list.forEach(function (it) { it.li.remove(); items.splice(items.indexOf(it), 1); });
+        ds = items.map(function (it) { return it.d; });
+        if (!items.length) { pill.hidden = true; box.hidden = true; delete box.dataset.for; }
+        else showPill(Nm, ds);
+      }).catch(function (e) { msg.className = "msg err"; msg.textContent = e.message; });
+    }
+    none.addEventListener("click", function () { dismiss(items.slice()); });
     no.addEventListener("click", function () { box.hidden = true; delete box.dataset.for; });
     go.addEventListener("click", function () {
       var pick = items.filter(function (it) { return it.cb.checked && it.ta.value.trim(); });

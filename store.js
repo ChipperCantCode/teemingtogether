@@ -135,6 +135,14 @@ window.QStore = (function () {
         return res.json();
       }).then(function (rows) { return rows[0]; });
     },
+    /* Hide call drafts their owner doesn't want on the map (kept, not deleted). */
+    dismissDrafts: function (name, ids) {
+      if (!shared || !ids.length) return Promise.resolve(0);
+      return fetch(db.url + "/rest/v1/rpc/dismiss_drafts", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ p_room: db.room, p_name: String(name || "").trim(), p_ids: ids })
+      }).then(function (res) { if (!res.ok) throw new Error("Couldn\u2019t hide that (" + res.status + ")"); return res.json(); });
+    },
     /* Can this browser edit reply `id`? */
     canEdit: function (id) {
       return shared ? !!keys()[id] : String(id).indexOf("local-") === 0;
