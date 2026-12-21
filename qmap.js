@@ -1606,6 +1606,109 @@
   }
   btnList.addEventListener("click", function () { toggleList(!list.classList.contains("open")); });
 
+  /* ---------- search ----------
+     Chipper's idea: a Search button that finds questions by their words.
+     On the map, matching questions glow and the rest fade, with a short list of
+     matches to tap. In list view, the list itself narrows to the matches. */
+  var btnSearch = document.getElementById("btnSearch");
+  var sBox = h("div", "qsearch"); sBox.hidden = true;
+  sBox.setAttribute("role", "search");
+  var sIn = h("input"); sIn.type = "search"; sIn.placeholder = "Search the questions\u2026";
+  sIn.setAttribute("aria-label", "Search the questions"); sIn.autocomplete = "off"; sIn.spellcheck = false;
+  var sClose = h("button", "x", "\u00d7"); sClose.type = "button"; sClose.setAttribute("aria-label", "Close search");
+  var sRes = h("ul", "qsres"); sRes.setAttribute("aria-label", "Matching questions");
+  var sNote = h("p", "qsnote");
+  sBox.append(sIn, sClose, sNote, sRes);
+  host.appendChild(sBox);
+
+  function fold(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019\u201c\u201d"']/g, ""); }
+  function words(q) { return fold(q).split(/\s+/).filter(Boolean); }
+  function fits(text, ws) { var t = fold(text); return ws.every(function (w) { return t.indexOf(w) >= 0; }); }
+  function nodeText(n) { return n.kind === "q" ? n.data.text : n.kind === "fq" ? n.data.body : n.label; }
+  function searchable(n) { return (n.kind === "q" || n.kind === "fq" || n.kind === "branch") && !n.hidden; }
+  function matches(ws) {
+    var rank = { q: 0, fq: 1, branch: 2 };
+    return nodes.filter(function (n) { return searchable(n) && (fits(nodeText(n), ws) || fits(n.short, ws)); })
+      .sort(function (a, b) { return rank[a.kind] - rank[b.kind]; });
+  }
+  function clearMarks() {
+    host.classList.remove("searching");
+    nodes.forEach(function (n) { if (n.g) n.g.classList.remove("hit", "dim"); });
+  }
+  function markMap(found) {
+    var hit = {}; found.forEach(function (n) { hit[n.id] = 1; });
+    host.classList.add("searching");
+    nodes.forEach(function (n) { if (!n.g) return; n.g.classList.toggle("hit", !!hit[n.id]); n.g.classList.toggle("dim", !hit[n.id] && n.kind !== "center"); });
+  }
+  function filterList(ws) {
+    var old = listInner.querySelector(".qsextra"); if (old) old.remove();
+    var shown = 0, head = null, headCount = 0;
+    function closeHead() { if (head) head.hidden = ws.length > 0 && !headCount; }
+    Array.prototype.forEach.call(listInner.children, function (c) {
+      if (c.tagName === "H3") { closeHead(); head = c; headCount = 0; return; }
+      if (!c.classList.contains("card")) return;
+      var ok = !ws.length || fits(c.firstChild.textContent, ws);
+      c.hidden = !ok; if (ok) { shown++; headCount++; }
+    });
+    closeHead();
+    if (!ws.length) return "";
+    var extra = matches(ws).filter(function (n) { return n.kind === "fq"; });
+    if (extra.length) {
+      var box = h("div", "qsextra"), h3 = h("h3", null, "follow-up questions");
+      box.appendChild(h3);
+      extra.forEach(function (n) {
+        var c = h("button", "card", nodeText(n)); c.type = "button"; c.style.setProperty("--c", n.color);
+        c.addEventListener("click", function () { closeSearch(); toggleList(false); select(n); });
+        box.appendChild(c);
+      });
+      listInner.appendChild(box); shown += extra.length;
+    }
+    return shown ? shown + (shown === 1 ? " match" : " matches") : "No questions match. Try fewer or different words.";
+  }
+  function runSearch() {
+    var ws = words(sIn.value);
+    sRes.textContent = "";
+    if (list.classList.contains("open")) {
+      clearMarks();
+      sNote.textContent = filterList(ws);
+      return;
+    }
+    if (!ws.length) { clearMarks(); sNote.textContent = ""; return; }
+    var found = matches(ws);
+    markMap(found);
+    sNote.textContent = found.length ? (found.length === 1 ? "1 match. Tap it to open." : found.length + " matches. Tap one to open.") : "No questions match. Try fewer or different words.";
+    found.slice(0, 8).forEach(function (n) {
+      var li = h("li"), b = h("button", null, nodeText(n));
+      b.type = "button"; b.style.setProperty("--c", n.color);
+      if (n.kind === "branch") b.appendChild(h("small", null, "a part of the map"));
+      else if (n.kind === "fq") b.appendChild(h("small", null, "follow-up question"));
+      b.addEventListener("click", function () { closeSearch(); select(n); });
+      li.appendChild(b); sRes.appendChild(li);
+    });
+    if (found.length > 8) sRes.appendChild(h("li", "more", "and " + (found.length - 8) + " more glowing on the map"));
+  }
+  function openSearch() {
+    if (selected) closePanel();
+    sBox.hidden = false; host.classList.add("searchopen");
+    btnSearch.setAttribute("aria-expanded", "true");
+    sIn.focus(); runSearch();
+  }
+  function closeSearch() {
+    sBox.hidden = true; host.classList.remove("searchopen");
+    btnSearch.setAttribute("aria-expanded", "false");
+    sIn.value = ""; sRes.textContent = ""; sNote.textContent = "";
+    clearMarks(); filterList([]);
+  }
+  btnSearch.addEventListener("click", function () { if (sBox.hidden) openSearch(); else closeSearch(); });
+  sClose.addEventListener("click", closeSearch);
+  sIn.addEventListener("input", runSearch);
+  sIn.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearch(); }
+    else if (e.key === "Enter") { e.preventDefault(); var b = sRes.querySelector("button"); if (b) b.click(); }
+  });
+  // switching between map and list keeps the search going in the new view
+  btnList.addEventListener("click", function () { if (!sBox.hidden) runSearch(); });
+
 
   /* ---------- connect the nodes ----------
      Idea from Chipper and Inani: in Connect mode the map holds still, and you
