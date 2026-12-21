@@ -86,8 +86,8 @@ window.QGeo = (function () {
     });
     d.appendChild(axes(g, true));
     d.appendChild(howItWorks());
-    var per = h("input"); per.maxLength = 200; per.placeholder = "Perspective: from whose view is it true?";
-    var ctx = h("input"); ctx.maxLength = 200; ctx.placeholder = "Context: under what conditions?";
+    var per = h("input"); per.maxLength = 200; per.placeholder = "Perspective: whose view?";
+    var ctx = h("input"); ctx.maxLength = 200; ctx.placeholder = "Context: what conditions?";
     d.appendChild(per); d.appendChild(ctx);
     d.get = function () {
       var o = {};
