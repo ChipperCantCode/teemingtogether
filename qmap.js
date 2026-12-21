@@ -322,6 +322,49 @@
      spot it was just at or one another rock holds, and more often toward
      trails where the conversation is busy. */
   var ROCK_D = "M-7 3C-8-2-4-6 0-6C5-6 8-2 7 3C5 5-5 5-7 3Z";
+  /* Every rock has a name and likes being petted (Chipper's idea). Gerald is
+     Chipper's pet rock from the curiosity cabinet at raerae.org; the others
+     follow his pattern: each pat makes them happier, and they remember. */
+  var ROCKS = [
+    { name: "Doris", hint: "Doris is a rock. Something is always hiding behind Doris." },
+    { name: "Gerald", hint: "Gerald is a rock. Gerald would like to be petted.", link: { href: "https://raerae.org/", text: "Gerald\u2019s first home is Chipper\u2019s cabinet of curiosities at raerae.org (opens in a new tab)" } },
+    { name: "Agnes", hint: "Agnes is a rock. Agnes was here before the ants." },
+    { name: "Mortimer", hint: "Mortimer is a rock. Mortimer is mostly moss on one side." },
+    { name: "Sylvia", hint: "Sylvia is a rock. Sylvia loves being carried somewhere new." },
+    { name: "Clive", hint: "Clive is a rock. Clive is shy, but would like a pat." },
+    { name: "Gertrude", hint: "Gertrude is a rock. Gertrude has seen things." }
+  ];
+  var ROCKFACES = ["\u2022\u1d17\u2022", "^\u1d17^", "\u25d5\u1d17\u25d5", "\u1d54\u1d25\u1d54", "\u2267\u1d17\u2266", "\u2665\u1d17\u2665"];
+  function nameRock(r, R) { r.__name = R; var t = el("title"); t.textContent = R.name + " (pet me)"; r.appendChild(t); }
+  var rockCard = null, rockCardT = 0;
+  function petRock(R) {
+    var key = "qmap:pets:" + R.name.toLowerCase(), pets = 0;
+    try { pets = (parseInt(localStorage.getItem(key), 10) || 0) + 1; localStorage.setItem(key, String(pets)); } catch (e) { pets = 1; }
+    var mood = R.name + " remembers.";
+    if (pets >= 100) mood = R.name + " has ascended.";
+    else if (pets >= 30) mood = R.name + " considers you family.";
+    else if (pets >= 10) mood = R.name + " is warming up to you.";
+    if (!rockCard) {
+      rockCard = h("div", "antcard rockcard"); rockCard.setAttribute("aria-live", "polite"); host.appendChild(rockCard);
+      rockCard.addEventListener("pointerenter", function () { clearTimeout(rockCardT); });
+    }
+    rockCard.textContent = "";
+    var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Close");
+    x.addEventListener("click", function () { rockCard.hidden = true; });
+    rockCard.appendChild(x);
+    var who = h("p", "who"); who.appendChild(h("span", "rockface", "\u2267\u1d17\u2266")); who.appendChild(document.createTextNode(" " + R.name)); rockCard.appendChild(who);
+    rockCard.appendChild(h("p", "job", R.hint));
+    rockCard.appendChild(h("p", "home", "Petted " + pets + " time" + (pets === 1 ? "" : "s") + ". " + mood));
+    if (R.link) {
+      var a = h("a", "rocklink", R.link.text + " \u2197"); a.href = R.link.href; a.target = "_blank"; a.rel = "noopener";
+      rockCard.appendChild(a);
+    }
+    rockCard.hidden = false;
+    // the happy face settles back to how they feel about you
+    var face = rockCard.querySelector(".rockface");
+    setTimeout(function () { face.textContent = ROCKFACES[Math.min(Math.floor(pets / 5), ROCKFACES.length - 1)]; }, 900);
+    clearTimeout(rockCardT); rockCardT = setTimeout(function () { rockCard.hidden = true; }, 6000);
+  }
   function makeRock(kind) {
     var r = el("path", { d: ROCK_D, fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8", "class": "hostrock" });
     r.__rock = kind; return r;
@@ -369,7 +412,7 @@
   if (heist) {
     var victim = antUse("#leafant", 1.3), thief = antUse("#ant", 1.3);
     var carriers = [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)];
-    var rock = makeRock("real");
+    var rock = makeRock("real"); nameRock(rock, ROCKS[0]);
     gBeads.appendChild(rock); // drawn after the thief, so the thief hides behind it
     crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, carriers: carriers, rockS: .6, period: 15000, off: 0, every: 4, recent: [] });
   }
@@ -380,7 +423,7 @@
     var want = Math.min(6, 1 + Math.floor(replies / 12));
     for (; decoys < want; decoys++) {
       var m = { kind: "decoy", carriers: [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)], period: 11000 + decoys * 1700, off: 4000 + decoys * 2600, every: 3, recent: [], tilt: Math.random() * 30 - 15 };
-      m.rock = makeRock("decoy"); m.rock.__m = m; gBeads.appendChild(m.rock);
+      m.rock = makeRock("decoy"); m.rock.__m = m; nameRock(m.rock, ROCKS[1 + decoys % (ROCKS.length - 1)]); gBeads.appendChild(m.rock);
       var sp = pickSpot(m) || { ed: trails[0], s: .5 };
       m.ed = sp.ed; m.rockS = sp.s;
       crew.push(m);
@@ -831,7 +874,6 @@
 
   /* ---------- pan, zoom, tap ---------- */
   var pts = {}, drag = null, pinch = null; var rockTaps = [];
-  var SILLY = ["Just a rock.", "Still a rock.", "An ant peeks out, shrugs, and goes back under.", "This rock has no opinions.", "Wrong rock. Probably.", "The rock declines to comment.", "Somewhere, an ant is laughing."], sillyI = 0;
   var toastEl = null, toastT = 0;
   function toast(msg) {
     if (!toastEl) { toastEl = h("div", "qtoast"); host.appendChild(toastEl); }
@@ -1032,14 +1074,15 @@
       if (t && t.__rock === "decoy") {
         drag = null; svg.classList.remove("dragging");
         t.__m.wig = performance.now() + 700;
-        toast(SILLY[sillyI++ % SILLY.length]);
+        petRock(t.__name);
         return;
       }
       if (t && t.__rock) {
         // five taps, one for each Pentad, opens host mode
         drag = null; svg.classList.remove("dragging");
+        if (t.__name) petRock(t.__name);
         var nowT = Date.now(); rockTaps = rockTaps.filter(function (x) { return nowT - x < 5000; }); rockTaps.push(nowT);
-        if (rockTaps.length >= 5) { rockTaps = []; if (!hostPass) hostLogin(); else drawHostBar(); }
+        if (rockTaps.length >= 5) { rockTaps = []; if (rockCard) rockCard.hidden = true; if (!hostPass) hostLogin(); else drawHostBar(); }
         return;
       }
       while (t && t !== svg && !t.__node) t = t.parentNode;
