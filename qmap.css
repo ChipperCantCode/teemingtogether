@@ -136,3 +136,21 @@
 .qform.editing{margin:6px 0 10px}
 .qform .edit-btns{display:flex;gap:10px}
 .qform .edit-btns .btn{flex:1;justify-content:center}
+
+/* Offer people what they said on the call */
+.callbox{margin:16px 0 0;padding:16px;border-radius:18px;background:linear-gradient(160deg,rgba(232,176,74,.16),rgba(255,255,255,.7));border:1px solid rgba(232,176,74,.45)}
+.callbox[hidden]{display:none}
+.callbox.small .call-head{font-size:14px}
+.callbox .call-head{margin:0 0 12px;font-size:15.5px;line-height:1.5;color:var(--text)}
+.callbox .draft{padding:10px 0;border-top:1px solid rgba(29,78,92,.1)}
+.callbox .draft.off textarea,.callbox .draft.off .draft-top span{opacity:.45}
+.callbox .draft-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#55707a;cursor:pointer}
+.callbox .draft-top input{width:18px;height:18px;accent-color:var(--accent)}
+.callbox textarea{width:100%;box-sizing:border-box;margin-top:6px;font:inherit;font-size:15px;padding:8px 10px;border-radius:10px;border:1px solid rgba(29,78,92,.18);background:#fff;resize:vertical}
+.callbox blockquote.said{margin:6px 0 0;padding:8px 12px;border-left:3px solid var(--sun,#e8b04a);background:rgba(255,255,255,.7);font-family:var(--qserif);font-style:italic;font-size:16px;line-height:1.45;color:#3d4f55}
+.callbox .edit-btns{margin-top:12px}
+.qpanel button.more{font:500 12px var(--font);color:#7b8f95;background:none;border:0;padding:2px 0;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(123,143,149,.4);text-underline-offset:3px}
+.qpanel .origin{margin-top:2px}
+.qpanel .origin-text{margin:4px 0 0;font-size:13px;color:#7b8f95;font-style:italic}
+.qtools .callpill{background:linear-gradient(160deg,#fff4dc,#fff);border-color:rgba(232,176,74,.7);color:#7a5a14}
+.qtools .callpill[hidden]{display:none}

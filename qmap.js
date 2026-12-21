@@ -515,6 +515,7 @@
       by.appendChild(back);
       if (r.edited_at) by.appendChild(document.createTextNode(" (edited)"));
       inner.appendChild(by);
+      if (r.source) inner.appendChild(origin(r));
       if (store.canEdit(r.id)) {
         var eb = h("button", "edit", "Edit your question");
         eb.type = "button";
@@ -549,7 +550,9 @@
       }
     }
 
-    inner.appendChild(replyForm(n, root, stanceOK));
+    var rf = replyForm(n, root, stanceOK);
+    inner.appendChild(rf.callBox);
+    inner.appendChild(rf);
 
     if (follows.length) {
       inner.appendChild(h("span", "sub-eyebrow", "Follow-up questions"));
@@ -565,6 +568,7 @@
       who.appendChild(h("span", null, ago(a.created_at) + (a.edited_at ? " \u00b7 edited" : "")));
       li.appendChild(who);
       if (a.body) li.appendChild(h("p", null, a.body));
+      if (a.source) li.appendChild(origin(a));
       if (store.canEdit(a.id)) {
         var eb = h("button", "edit", "Edit");
         eb.type = "button";
@@ -582,6 +586,117 @@
       ul.appendChild(li);
     });
     inner.appendChild(ul);
+  }
+
+  /* ---------- what people said on the call ---------- */
+  var QTEXT = {};
+  Q.branches.forEach(function (b) { b.questions.forEach(function (q) { QTEXT[q.id] = q; }); });
+  var CALL = "the Dec 20 call";
+  /* A quiet "details" link under a reply that came from the call */
+  function origin(r) {
+    var box = h("div", "origin"), b = h("button", "more", "details"), d = h("p", "origin-text");
+    b.type = "button"; b.setAttribute("aria-expanded", "false");
+    d.textContent = "Paraphrased from " + r.name + "\u2019s " + (r.source === "chat" ? "message in the chat on " + CALL : "words on " + CALL + (r.source_at ? ", at " + r.source_at : "")) + ".";
+    d.hidden = true;
+    b.addEventListener("click", function () { d.hidden = !d.hidden; b.setAttribute("aria-expanded", String(!d.hidden)); });
+    box.appendChild(b); box.appendChild(d);
+    return box;
+  }
+  /* The big card shows once per name in this browser; after that there's
+     only a small "from the call" pill in the corner until they're all added. */
+  function seenKey(nm) { return "qmap:calldrafts-seen:" + nm.toLowerCase(); }
+  var pill = h("button", "callpill"), pendingOpen = null;
+  pill.type = "button"; pill.hidden = true;
+  (document.querySelector(".qtools") || host).appendChild(pill);
+  function showPill(Nm, ds) {
+    pill.textContent = "\u2726 From the call (" + ds.length + ")";
+    pill.setAttribute("aria-label", Nm + ", you have " + ds.length + " thoughts from the call you can add");
+    pill.hidden = false;
+    pill.onclick = function () {
+      pendingOpen = { Nm: Nm, ds: ds };
+      var n = byId["q:" + ds[0].question_id];
+      if (n) { select(n); focusOn(n); }
+    };
+  }
+  function offerDrafts(rawName, box) {
+    var nm = String(rawName || "").trim().split(/\s+/)[0] || "";
+    if (box.dataset.for === nm + ":open") return;
+    box.textContent = ""; box.hidden = true;
+    if (nm.length < 2) return;
+    store.drafts(nm).then(function (ds) {
+      var Nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+      if (!ds.length) { pill.hidden = true; return; }
+      if (pendingOpen && pendingOpen.Nm === Nm) { pendingOpen = null; box.dataset.for = nm + ":open"; box.hidden = false; draftList(Nm, ds, box); return; }
+      showPill(Nm, ds);
+      if (localStorage.getItem(seenKey(nm)) || box.dataset.for === nm + ":open") return;
+      localStorage.setItem(seenKey(nm), "1");
+      box.textContent = ""; box.hidden = false; box.dataset.for = nm;
+      var head = h("p", "call-head");
+      head.appendChild(h("b", null, "Hi " + Nm + "! "));
+      head.appendChild(document.createTextNode("You shared " + (ds.length === 1 ? "a thought" : ds.length + " thoughts") + " on " + CALL + ". Want to add them to the map?"));
+      box.appendChild(head);
+      var row = h("div", "edit-btns"), show = h("button", "btn", "Show me"), no = h("button", "btn ghost", "Not now");
+      show.type = no.type = "button";
+      row.appendChild(show); row.appendChild(no); box.appendChild(row);
+      no.addEventListener("click", function () { box.hidden = true; });
+      show.addEventListener("click", function () { box.dataset.for = nm + ":open"; draftList(Nm, ds, box); });
+    });
+  }
+  function draftList(Nm, ds, box) {
+    box.textContent = "";
+    box.appendChild(h("p", "call-head", "Tick the ones you\u2019d like on the map. You can edit the wording first. Each is paraphrased from your words."));
+    var items = [];
+    ds.forEach(function (d) {
+      var q = QTEXT[d.question_id] || { text: d.question_id, short: d.question_id };
+      var li = h("div", "draft"), top = h("label", "draft-top"), cb = h("input");
+      cb.type = "checkbox"; cb.checked = true;
+      top.appendChild(cb);
+      var lab = h("span", null, (d.kind === "question" ? "Follow-up on: " : "On: ") + q.text);
+      top.appendChild(lab);
+      if (d.stance && STANCE[d.stance]) top.appendChild(h("span", "chip " + d.stance, STANCE[d.stance].label));
+      li.appendChild(top);
+      var ta = h("textarea"); ta.value = d.body; ta.maxLength = 2000; ta.rows = 2;
+      li.appendChild(ta);
+      if (d.original) {
+        var said = h("button", "more", "what you said"), orig = h("blockquote", "said");
+        said.type = "button"; said.setAttribute("aria-expanded", "false");
+        orig.textContent = "\u201c" + d.original + "\u201d" + (d.source === "chat" ? " (chat)" : d.source_at ? " (" + d.source_at + ")" : "");
+        orig.hidden = true;
+        said.addEventListener("click", function () { orig.hidden = !orig.hidden; said.setAttribute("aria-expanded", String(!orig.hidden)); });
+        li.appendChild(said); li.appendChild(orig);
+      }
+      cb.addEventListener("change", function () { li.classList.toggle("off", !cb.checked); });
+      items.push({ d: d, cb: cb, ta: ta });
+      box.appendChild(li);
+    });
+    var row = h("div", "edit-btns"), go = h("button", "btn", "Add to the map"), no = h("button", "btn ghost", "Not now"), msg = h("p", "msg", "");
+    go.type = no.type = "button";
+    row.appendChild(go); row.appendChild(no); box.appendChild(row); box.appendChild(msg);
+    no.addEventListener("click", function () { box.hidden = true; delete box.dataset.for; });
+    go.addEventListener("click", function () {
+      var pick = items.filter(function (it) { return it.cb.checked && it.ta.value.trim(); });
+      if (!pick.length) { msg.className = "msg err"; msg.textContent = "Tick at least one, or tap Not now."; return; }
+      go.disabled = true; msg.className = "msg"; msg.textContent = "Adding\u2026";
+      var added = [], chain = Promise.resolve();
+      pick.forEach(function (it) {
+        chain = chain.then(function () {
+          return store.add({
+            question_id: it.d.question_id, parent_id: null, kind: it.d.kind, name: Nm,
+            stance: it.d.kind === "answer" ? it.d.stance : null, body: it.ta.value,
+            draft_id: it.d.id, source: it.d.source, source_at: it.d.source_at
+          }).then(function (row) { added.push(row); }, function () {});
+        });
+      });
+      chain.then(function () {
+        localStorage.setItem("qmap:name", Nm);
+        localStorage.setItem(seenKey(Nm), "1");
+        pill.hidden = true;
+        ingest(added, true);
+        render();
+        var m = inner.querySelector(".callbox");
+        if (m) { m.hidden = false; m.textContent = ""; m.appendChild(h("p", "msg ok", added.length === pick.length ? "Added " + added.length + " to the map. Thank you!" : "Added " + added.length + " of " + pick.length + ". Some couldn\u2019t be saved, please try again later.")); }
+      });
+    });
   }
 
   /* Inline editor for your own reply (answer or follow-up question). */
@@ -662,6 +777,16 @@
     var msg = h("p", "msg", store.shared ? "" : "Preview mode: replies are saved in this browser only.");
     form.appendChild(name); form.appendChild(text); form.appendChild(btn); form.appendChild(msg);
 
+    // People who were on the call get offered what they said there.
+    form.callBox = h("div", "callbox");
+    var nameTimer = null;
+    name.addEventListener("input", function () {
+      clearTimeout(nameTimer);
+      nameTimer = setTimeout(function () { offerDrafts(name.value, form.callBox); }, 700);
+    });
+    if (pendingOpen && !name.value.trim()) name.value = pendingOpen.Nm;
+    if (name.value) offerDrafts(name.value, form.callBox);
+
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var body = text.value.trim();
@@ -723,6 +848,8 @@
     var m = location.hash.match(/^#(q|b|r)=([\w-]+)/);
     if (m && byId[m[1] + ":" + m[2]]) select(byId[m[1] + ":" + m[2]]);
   }
+  var known = localStorage.getItem("qmap:name");
+  if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
   store.list().then(function (rs) { ingest(rs, false); })
     .catch(function () { modeEl.textContent = "Couldn\u2019t load replies right now"; })
     .then(openFromHash);
