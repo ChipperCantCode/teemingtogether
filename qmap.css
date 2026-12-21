@@ -282,11 +282,11 @@ body:not(.mouse-mode) .mousebtn{font-size:20px;padding:0}
 
 /* The Flip */
 .qmap .node.lensflip .ring{stroke:#e8b04a;opacity:.85;stroke-width:2.2}
-.qmap .node.lensflip .halo{fill:#f2c45f;opacity:.5}
+.qmap .node.lensflip .halo{fill:url(#halo-f2c45f);opacity:.5}
 .qpanel .lensnote{margin:0 0 10px;padding:8px 12px;border-radius:12px;background:#fff6df;border:1px solid rgba(224,178,90,.5);font-size:14px;color:#6b4a0c;line-height:1.4}
 .qmap .node.flipped .core{fill:#e8b04a;fill-opacity:.45;stroke:#c7891b}
 .qmap .node.flipped .pip{fill:#c7891b}
-.qmap .node.flipped .halo{fill:#f2c45f}
+.qmap .node.flipped .halo{fill:url(#halo-f2c45f)}
 .qmap .node.flipped .ring{stroke:#e8b04a;opacity:.9;stroke-dasharray:3 3}
 .qpanel .flipbox{margin:6px 0 18px}
 .qpanel .flipbtn{font:600 15px var(--font);color:#7a5414;background:linear-gradient(90deg,#fbe8bd,#f6d48a);border:1px solid #e0b25a;border-radius:999px;padding:10px 18px;cursor:pointer;box-shadow:0 6px 16px -10px rgba(160,110,20,.6)}
@@ -407,7 +407,7 @@ body.netopen{overflow:hidden}
 .qspot .note{flex-basis:100%;font-size:13.5px;color:#5d7177}
 .qspot .btn{padding:7px 14px;font-size:13.5px}
 .qspot .x{border:0;background:none;font-size:20px;color:#8a9aa0;cursor:pointer;padding:0 4px}
-.qmap .node.spot .halo{fill:#f2c45f;animation:spotpulse 1.8s ease-in-out infinite}
+.qmap .node.spot .halo{fill:url(#halo-f2c45f);animation:spotpulse 1.8s ease-in-out infinite}
 @keyframes spotpulse{50%{opacity:.25;transform:scale(1.35)}}
 .qhostbar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:40;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;background:#22343a;color:#fbf6ea;border-radius:999px;padding:6px 8px 6px 14px;font-size:13px;box-shadow:0 10px 24px -12px rgba(0,0,0,.5);max-width:calc(100% - 20px)}
 .qhostbar[hidden]{display:none}
@@ -439,7 +439,7 @@ body.hosting .helpbtn{bottom:64px}
 .qmap g.inrealm.node .lbl:not(.branch){fill:#f3e6c4}
 .qmap g.flipnode .lbl{fill:#f6d48a!important}
 .qmap g.flipnode .core{fill:#f6d48a;fill-opacity:.5;stroke:#f2c45f}
-.qmap g.flipnode .halo{fill:#f2c45f}
+.qmap g.flipnode .halo{fill:url(#halo-f2c45f)}
 .qmap .flipedge{stroke-dasharray:6 5}
 .qpanel .realmbox{margin:0 0 10px}
 .qpanel .realmbtn{font:600 14.5px var(--font);color:#f3e6c4;background:linear-gradient(90deg,#1e2740,#3a3160);border:0;border-radius:999px;padding:10px 18px;cursor:pointer;box-shadow:0 8px 18px -10px rgba(20,26,43,.7)}
@@ -672,3 +672,14 @@ body.hosting .helpbtn{bottom:64px}
 @keyframes sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
 @keyframes swish{0%{transform:rotate(0)}25%{transform:rotate(-22deg) scaleY(.85)}55%{transform:rotate(14deg)}100%{transform:rotate(0)}}
 @media (prefers-reduced-motion:reduce){.qmap .grass .blade{animation:none}}
+/* Phones: frosted-glass blur over a moving map is recomputed every frame and makes
+   Android Chrome flash. Use solid, slightly see-through panels instead. */
+@media (pointer:coarse){
+  .site-tt header.bar{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(251,248,241,.97)}
+  .qhead{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,251,243,.95)}
+  .qhint{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,251,243,.92)}
+  .qpanel{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,251,244,.98)}
+  .qtools button,.qmode,.helpbtn,.mousebtn,.qsearch,.antcard,.qstart{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .helpbtn,.mousebtn,.qtools button{background:rgba(255,255,255,.95)}
+}
+.qpanel .foldback{margin:2px 0 16px}
