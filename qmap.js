@@ -885,7 +885,7 @@
     victim: ["Hard worker", "Carries a leaf home and keeps losing it to the thief behind the rock.", "A colony has no boss. The queen lays the eggs, and nobody gives orders."],
     thief: ["Thief", "Hides behind the rock and steals leaves from the hard workers.", "Some ants really do steal food from other ants. Scientists call it kleptoparasitism."],
     scout: ["Scout", "Leaves the trail to explore the map, then comes home to its hill.", "Ants smell with their antennae and know their nestmates by scent."],
-    zen: ["Enlightened", "Was walking this trail when people here both agreed and disagreed, and it has glowed ever since. Its star is in the sky nearby.", "Ant queens can live a long time: a black garden ant queen once lived almost 29 years in a lab."]
+    zen: ["Enlightened", "Turned gold when people at its hill both agreed and disagreed. Each agree-and-disagree pair lights up one ant and puts a gold star in the sky.", "Ant queens can live a long time: a black garden ant queen once lived almost 29 years in a lab."]
   };
   function antsNow() {
     var out = [];
@@ -960,7 +960,14 @@
     x.addEventListener("click", stopFollow);
     antCard.appendChild(x);
     antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + W8[0]));
-    antCard.appendChild(h("p", "job", W8[1]));
+    if (it.who === "zen" && it.a.zenHome) {
+      // how this one turned gold, tied to the hill where it happened
+      var zh = it.a.zenHome, job = h("p", "job"), pairs = zenLevel(zh);
+      job.appendChild(document.createTextNode("Turned gold at "));
+      job.appendChild(hillBtn(zh));
+      job.appendChild(document.createTextNode(", where people both agreed and disagreed" + (pairs > 1 ? " (" + pairs + " times so far)" : "") + ". Each agree-and-disagree pair lights up one ant near that hill and puts a gold star in the sky. Then it goes back to work like everyone else."));
+      antCard.appendChild(job);
+    } else antCard.appendChild(h("p", "job", W8[1]));
     var home = h("p", "home");
     if (it.home === "rock") home.textContent = "Home: behind the rock. No hill and no queen, just the rock.";
     else {
@@ -1071,6 +1078,7 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (list.classList.contains("open")) toggleList(false); else closePanel(); } });
 
   function select(n, own) {
+    if (picking && pickTap(n)) return;
     stopFollow();
     if (n.bud && !n.open) openBud(n, true);
     if (n.kind === "ans" && !own && !(kids[n.id] || []).length) { highlight = n; n = n.parent; } else highlight = null;
@@ -1352,27 +1360,70 @@
     sel.value = QTEXT[cur] || cur === "center" ? cur : "center";
     return sel;
   }
+  /* What someone has done in their inbox so far (ticks, edits, places) survives
+     leaving it to look around the map, until the page reloads. */
+  var draftState = {}, picking = null;
+  function dState(d) { return draftState[d.id] || (draftState[d.id] = { place: d.question_id, text: d.body, off: false }); }
+  var pickBar = h("div", "qpick"); pickBar.hidden = true; host.appendChild(pickBar);
+  // "Pick on the map": close the inbox, tap a statement, come back with it chosen
+  function startPick(Nm, ds, d) {
+    picking = { Nm: Nm, ds: ds, d: d };
+    localStorage.setItem("qmap:name", Nm);
+    pickBar.textContent = "";
+    pickBar.appendChild(h("span", "eyebrow", "Pick a place"));
+    pickBar.appendChild(h("b", null, "Tap the statement where this belongs:"));
+    var t = dState(d).text; pickBar.appendChild(h("span", "note", "\u201c" + (t.length > 90 ? t.slice(0, 88) + "\u2026" : t) + "\u201d"));
+    pickBar.appendChild(h("span", "note", "Zoom in and tap a branch to see its statements. Tap the center for the big questions."));
+    var no = h("button", "btn ghost", "Cancel"); no.type = "button";
+    no.addEventListener("click", function () { endPick(null); });
+    pickBar.appendChild(no); pickBar.hidden = false;
+    host.classList.add("picking");
+    if (selected) closePanel();
+  }
+  function endPick(place) {
+    var p = picking; picking = null; pickBar.hidden = true; host.classList.remove("picking");
+    if (!p) return;
+    if (place) dState(p.d).place = place;
+    var back = byId["q:" + (place && place !== "center" ? place : p.d.question_id)] || byId["q:" + p.ds[0].question_id];
+    pendingOpen = { Nm: p.Nm, ds: p.ds };
+    if (back) { select(back); focusOn(back); }
+    if (place) toast("Chosen. Your ideas are open again below.");
+  }
+  function pickTap(n) {
+    if (n.kind === "q") { endPick(n.data.id); return true; }
+    if (n.kind === "center") { endPick("center"); return true; }
+    if (n.kind === "branch") { focusOn(n); goal.k = Math.max(goal.k, 2); toast("Now tap one of the statements in " + (n.short || n.label) + "."); return true; }
+    toast("Pick one of Tamsin\u2019s statements, or the center.");
+    return true;
+  }
   function draftList(Nm, ds, box) {
     box.textContent = "";
-    box.appendChild(h("p", "call-head", "Tick the ones you\u2019d like on the map. You can edit the wording and choose where each one goes. Nothing is posted until you tap Add."));
+    box.appendChild(h("p", "call-head", "Tick the ones you\u2019d like on the map. You can edit the wording and choose where each one goes. Nothing is posted until you tap Add, and anything you leave unticked stays saved for later."));
     var items = [], lastOrigin = null;
     ds.forEach(function (d) {
       var og = d.origin || CALL;
       if (og !== lastOrigin) { box.appendChild(h("p", "draft-group", "From " + og)); lastOrigin = og; }
       var q = QTEXT[d.question_id] || { text: d.question_id, short: d.question_id };
       var li = h("div", "draft"), top = h("label", "draft-top"), cb = h("input");
-      cb.type = "checkbox"; cb.checked = true;
+      var st = dState(d);
+      cb.type = "checkbox"; cb.checked = !st.off;
       top.appendChild(cb);
       var lab = h("span", null, (d.kind === "question" ? "Follow-up on: " : "On: ") + q.text);
       top.appendChild(lab);
       if (d.stance && STANCE[d.stance]) top.appendChild(h("span", "chip " + d.stance, STANCE[d.stance].label));
       li.appendChild(top);
-      var ta = h("textarea"); ta.value = d.body; ta.maxLength = 2000; ta.rows = 2;
+      var ta = h("textarea"); ta.value = st.text; ta.maxLength = 2000; ta.rows = 2;
+      ta.addEventListener("input", function () { st.text = ta.value; });
       li.appendChild(ta);
       // where on the map it goes (defaults to where we guessed it fits)
       var wl = h("label", "draft-where"); wl.appendChild(h("span", null, "Goes on: "));
-      var where = placePicker(d.question_id); wl.appendChild(where); li.appendChild(wl);
-      where.addEventListener("change", function () { var q2 = QTEXT[where.value]; lab.textContent = (d.kind === "question" ? "Follow-up on: " : "On: ") + (q2 ? q2.text : "Big questions (center)"); });
+      var where = placePicker(st.place); wl.appendChild(where);
+      var onMap = h("button", "more pickmap", "Pick on the map"); onMap.type = "button";
+      onMap.addEventListener("click", function () { startPick(Nm, ds, d); });
+      wl.appendChild(onMap); li.appendChild(wl);
+      function relabel() { var q2 = QTEXT[where.value]; lab.textContent = (d.kind === "question" ? "Follow-up on: " : "On: ") + (q2 ? q2.text : "Big questions (center)"); }
+      if (st.place !== d.question_id) relabel();
+      where.addEventListener("change", function () { st.place = where.value; relabel(); });
       if (d.original) {
         var said = h("button", "more", "what you said"), orig = h("blockquote", "said");
         said.type = "button"; said.setAttribute("aria-expanded", "false");
@@ -1381,7 +1432,8 @@
         said.addEventListener("click", function () { orig.hidden = !orig.hidden; said.setAttribute("aria-expanded", String(!orig.hidden)); });
         li.appendChild(said); li.appendChild(orig);
       }
-      cb.addEventListener("change", function () { li.classList.toggle("off", !cb.checked); });
+      li.classList.toggle("off", !cb.checked);
+      cb.addEventListener("change", function () { st.off = !cb.checked; li.classList.toggle("off", !cb.checked); });
       var it = { d: d, cb: cb, ta: ta, li: li, where: where };
       var hide = h("button", "more not-map", "Not for the map"); hide.type = "button";
       hide.addEventListener("click", function () { dismiss([it]); });
@@ -1422,11 +1474,13 @@
       chain.then(function () {
         localStorage.setItem("qmap:name", Nm);
         localStorage.setItem(seenKey(Nm), "1");
-        pill.hidden = true;
+        // anything left unticked stays saved for later, behind the "Ideas for you" pill
+        var rest = items.filter(function (it) { return pick.indexOf(it) < 0; }).map(function (it) { return it.d; });
+        if (rest.length) showPill(Nm, rest); else pill.hidden = true;
         ingest(added, true);
         render();
         var m = inner.querySelector(".callbox");
-        if (m) { m.hidden = false; m.textContent = ""; m.appendChild(h("p", "msg ok", added.length === pick.length ? "Added " + added.length + " to the map. Thank you!" : "Added " + added.length + " of " + pick.length + ". Some couldn\u2019t be saved, please try again later.")); }
+        if (m) { m.hidden = false; m.textContent = ""; m.appendChild(h("p", "msg ok", added.length === pick.length ? "Added " + added.length + " to the map. Thank you!" + (rest.length ? (rest.length === 1 ? " The other one is" : " The other " + rest.length + " are") + " saved for later under \u201cIdeas for you\u201d." : "") : "Added " + added.length + " of " + pick.length + ". Some couldn\u2019t be saved, please try again later.")); }
       });
     });
   }
