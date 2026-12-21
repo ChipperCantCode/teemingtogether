@@ -94,8 +94,8 @@
 .replies{list-style:none;padding:0;margin:4px 0 0}
 .replies li{border-top:1px solid rgba(29,78,92,.1);padding:12px 0}
 .replies li.new{animation:qpop 1.4s ease}
-.replies .who{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#7b8f95;margin:0 0 4px;letter-spacing:0;text-transform:none;font-weight:400}
-.replies .who b{color:var(--ink);font-weight:600}
+.replies .who,.qpanel .inner>p.who{display:flex;align-items:center;gap:8px;font-size:13.5px;color:#7b8f95;margin:0 0 4px;letter-spacing:0;text-transform:none;font-weight:400}
+.replies .who b,.qpanel .inner>p.who b{color:var(--ink);font-weight:600}
 .chip{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#fff;border-radius:99px;padding:2px 8px}
 .chip.agree{background:#6f9b2f}.chip.disagree{background:#c4603f}.chip.depends{background:#d08a1a}
 .replies p{margin:0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
@@ -170,3 +170,6 @@
 .helpmsg{min-height:1em;margin:8px 0 0!important;font-size:14px}
 @media (max-width:760px){body:has(.qmap.panel-open) .helpbtn{display:none}}
 @media (min-width:761px){.helpbtn{width:auto;padding:0 16px 0 12px;font-size:15px;border-radius:999px;background:#fff}.helpbtn::after{content:" Help";font-weight:500;font-size:14px}}
+.qpanel button.replyto{margin-top:4px;color:#2f6b4f;font-size:13px}
+.qpanel h2.ans-body{font-size:clamp(20px,2.2vw,24px);font-style:normal}
+.callbox:empty{display:none}
