@@ -664,3 +664,11 @@ body.hosting .helpbtn{bottom:64px}
 .rockcard .rockface{font-family:system-ui,sans-serif;font-style:normal;color:#7d6e60;margin-right:2px}
 .rockcard .rocklink{display:inline-block;margin-top:6px;font-size:13px;color:#2f6b4f;text-decoration:underline;text-underline-offset:3px}
 .rockcard[hidden]{display:none}
+/* a patch of grass you can touch */
+.qmap .grass{pointer-events:all;cursor:pointer}
+.qmap .grass .blade{transform-box:fill-box;transform-origin:50% 100%;animation:sway 3s ease-in-out infinite}
+.qmap .grass.touched .blade{animation:swish .9s ease-out 1,sway 3s ease-in-out .9s infinite}
+.qmap .grass .grasslbl{font:italic 6px/1 var(--font,serif);fill:#4d7a26;opacity:.8;pointer-events:none}
+@keyframes sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes swish{0%{transform:rotate(0)}25%{transform:rotate(-22deg) scaleY(.85)}55%{transform:rotate(14deg)}100%{transform:rotate(0)}}
+@media (prefers-reduced-motion:reduce){.qmap .grass .blade{animation:none}}
