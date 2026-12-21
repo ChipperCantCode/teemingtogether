@@ -25,7 +25,7 @@
   var inner = document.getElementById("qinner");
   var list = document.getElementById("qlist");
   var sky = el("g", { "class": "sky" });
-  var world = el("g"), gRealm = el("g"), gEdges = el("g"), gBeads = el("g"), gNodes = el("g");
+  var world = el("g"), gRealm = el("g", { "class": "realms" }), gEdges = el("g", { "class": "edges" }), gBeads = el("g", { "class": "beads" }), gNodes = el("g", { "class": "nodes" });
   world.appendChild(gRealm); world.appendChild(gEdges); world.appendChild(gBeads); world.appendChild(gNodes);
   svg.appendChild(defs()); svg.appendChild(sky); svg.appendChild(world);
 
@@ -665,6 +665,7 @@
     }
     if (added) {
       heat(); applyRealms(); syncDecoys(); syncZen(); syncWander();
+      if (frozen && card.hidden) drawSugg();   // new replies can mean new suggestions
       if (fresh) rs.forEach(function (r) { var n = byId["r:" + r.id]; if (n && beacons.length < 3) beacons.push(n); });
     }
     return added;
@@ -769,7 +770,7 @@
         }
       });
     });
-    crewFrame(t);
+    if (!frozen) crewFrame(t);   // Connect mode is its own calm mode: no ants
     if (!(fc++ % 8)) keepLabelsOnScreen();
   }
   /* Near the screen edge a label flips to the other side of its node, so
@@ -1941,7 +1942,7 @@
     linkSeen[r.id] = true; linkRows.push(r);
     var k = pairKey(r.a, r.b), e = linkEdges[k];
     if (!e) {
-      var p = el("path", { fill: "none", stroke: TRAIL, "stroke-linecap": "round", "stroke-dasharray": "1 6", opacity: ".55" });
+      var p = el("path", { "class": "linkedge", fill: "none", stroke: TRAIL, "stroke-linecap": "round", "stroke-dasharray": "1 6", opacity: ".55" });
       gEdges.appendChild(p);
       e = { a: A, b: B, p: p, bend: (Math.random() < .5 ? -1 : 1) * (.18 + Math.random() * .12), beads: [], link: true, rows: [] };
       edges.push(e); linkEdges[k] = e;
@@ -1984,16 +1985,23 @@
   tools.insertBefore(btnConnect, tools.firstChild);
   var bar = h("div", "qconnect"); bar.hidden = true;
   var barText = h("p", null, "");
-  var barDone = h("button", null, "Done"); barDone.type = "button";
-  bar.appendChild(barText); bar.appendChild(barDone);
+  var barDone = h("button", "done", "Done"); barDone.type = "button";
+  var doneWrap = h("div", "donewrap"); doneWrap.appendChild(barDone);
+  doneWrap.appendChild(h("span", "bubble", "Finished? Tap Done to go back to the map"));
+  bar.appendChild(h("span", "mode", "Connect mode")); bar.appendChild(barText); bar.appendChild(doneWrap);
   host.appendChild(bar);
   var card = h("form", "qlinkcard"); card.hidden = true; host.appendChild(card);
   function hint(t) { barText.textContent = t; }
   function connectMode(on) {
     frozen = on; host.classList.toggle("connecting", on); document.body.classList.toggle("connecting", on);
-    bar.hidden = !on; card.hidden = true; clearPick();
-    if (on) { if (selected) closePanel(); if (list.classList.contains("open")) toggleList(false); hint("Drag from one node to another, or tap one and then the other, to lay an ant trail between them."); }
+    bar.hidden = !on; card.hidden = true; clearPick(); clearPreview();
+    if (on) {
+      stopFollow(); endHold(); hold = null;
+      if (selected) closePanel(); if (list.classList.contains("open")) toggleList(false); if (sBox && !sBox.hidden) closeSearch();
+      hint(BASEHINT); drawSugg();
+    } else sugBox.hidden = true;
   }
+  var BASEHINT = "Tap a question to read it, then tap another to connect them. Or try a suggestion.";
   btnConnect.addEventListener("click", function () { connectMode(!frozen); });
   barDone.addEventListener("click", function () { connectMode(false); });
   var pickA = null;
@@ -2001,7 +2009,7 @@
   function toWorld(cx, cy) { var r = svg.getBoundingClientRect(); return { x: cam.x + (cx - r.left - W / 2) / cam.k, y: cam.y + (cy - r.top - H / 2) / cam.k }; }
   function linkMove(e) {
     var L = linking;
-    if (!L.moved && Math.hypot(e.clientX - L.x, e.clientY - L.y) > 8) { L.moved = true; clearPick(); L.from.g.classList.add("pick"); pickA = L.from; }
+    if (!L.moved && Math.hypot(e.clientX - L.x, e.clientY - L.y) > 8) { L.moved = true; clearPreview(); clearPick(); sugBox.hidden = true; L.from.g.classList.add("pick"); pickA = L.from; }
     if (!L.moved) return;
     var w = toWorld(e.clientX, e.clientY);
     temp.setAttribute("d", "M" + L.from.x.toFixed(1) + " " + L.from.y.toFixed(1) + "L" + w.x.toFixed(1) + " " + w.y.toFixed(1));
@@ -2015,11 +2023,13 @@
     else { clearPick(); hint("Let go right on top of another node to connect them."); }
   }
   function pickEnd(n) {
-    if (!pickA) { pickA = n; n.g.classList.add("pick"); hint("Now tap the node you want to connect \u201c" + nodeName(n) + "\u201d to."); return; }
-    if (pickA === n) { clearPick(); hint("Drag from one node to another, or tap one and then the other, to lay an ant trail between them."); return; }
+    if (preview) { clearPreview(); }
+    if (!pickA) { pickA = n; n.g.classList.add("pick"); hint("Now tap the question you want to connect \u201c" + nodeName(n) + "\u201d to."); drawSugg(); return; }
+    if (pickA === n) { clearPick(); hint(BASEHINT); drawSugg(); return; }
     ask(pickA, n);
   }
-  function ask(A, B) {
+  function ask(A, B, shared) {
+    sugBox.hidden = true;
     temp.setAttribute("d", "M" + A.x.toFixed(1) + " " + A.y.toFixed(1) + "L" + B.x.toFixed(1) + " " + B.y.toFixed(1));
     temp.setAttribute("opacity", ".9");
     A.g.classList.add("pick"); B.g.classList.add("pick"); pickA = A;
@@ -2029,7 +2039,7 @@
     var t = h("p", "pair"); t.appendChild(h("b", null, nodeName(A))); t.appendChild(document.createTextNode(" \u2194 ")); t.appendChild(h("b", null, nodeName(B)));
     card.appendChild(t);
     if (already) card.appendChild(h("p", "note", already.rows.length + (already.rows.length === 1 ? " person has" : " people have") + " drawn this one. Yours makes it wider."));
-    var why = h("textarea"); why.rows = 2; why.maxLength = 400; why.placeholder = "How are these connected? (optional)";
+    var why = h("textarea"); why.rows = 2; why.maxLength = 400; why.placeholder = shared ? "How are these connected? Both mention " + shared + ". (optional)" : "How are these connected? (optional)";
     var nm = h("input"); nm.type = "text"; nm.maxLength = 40; nm.placeholder = "Your first name"; nm.value = localStorage.getItem("qmap:name") || "";
     var row = h("div", "row"), go = h("button", "send", "Lay the trail"), no = h("button", null, "Cancel");
     go.type = "submit"; no.type = "button";
@@ -2037,7 +2047,7 @@
     card.appendChild(why); card.appendChild(nm); card.appendChild(row);
     var msg = h("p", "msg", ""); card.appendChild(msg);
     card.hidden = false;
-    no.onclick = function () { card.hidden = true; B.g.classList.remove("pick"); clearPick(); hint("Drag from one node to another, or tap one and then the other, to lay an ant trail between them."); };
+    no.onclick = function () { card.hidden = true; B.g.classList.remove("pick"); clearPick(); hint(BASEHINT); drawSugg(); };
     card.onsubmit = function (ev) {
       ev.preventDefault();
       if (!nm.value.trim()) { msg.textContent = "Add your first name so people know who drew it."; nm.focus(); return; }
@@ -2046,9 +2056,128 @@
       store.addLink({ a: A.id, b: B.id, name: nm.value, why: why.value }).then(function (r) {
         addLinkRow(r);
         card.hidden = true; B.g.classList.remove("pick"); clearPick();
-        hint("Trail laid! Draw another, or tap Done to get back to the map.");
+        // show the new trail on the grey map so people can see it took
+        var le = linkEdges[pairKey(A.id, B.id)];
+        if (le) { le.p.classList.add("justlaid"); setTimeout(function () { le.p.classList.remove("justlaid"); }, 4000); }
+        hint("Connected! The new trail is on the map. Make another, or tap Done.");
+        drawSugg();
       }).catch(function (err) { msg.textContent = err.message; go.disabled = false; });
     };
+  }
+
+
+  /* ---------- suggested connections (no AI, all in the browser) ----------
+     Chipper: "maybe it could search for commonalities, like common words and say,
+     here are some possible connections for you to consider." Questions are
+     compared by the meaningful words they share (rare shared words count more),
+     leaving out pairs that are already connected or are parent and child.
+     People look each one over and decide; nothing connects by itself. */
+  var STOP = ("a about above after again against all also am an and any are as at be because been before being below between both but by can could did do does doing down during each even ever every few for from further get gets getting had has have having he her here hers him his how i if in into is it its itself just less like make makes many may me more most much must my no nor not now of off on once one only or other our out over own really same she should so some such than that the their them then there these they thing things this those through to too under until up us very was we were what when where which while who whom why will with would you your yours yes isn aren don doesn didn won something anything everything nothing someone everyone anyone need needs needed people person think know want always never often still well way lot lots kind can't don't isn't it's we're they're what's that's").split(" ");
+  var STOPSET = {}; STOP.forEach(function (w) { STOPSET[w] = 1; });
+  function stem(w) {
+    w = w.replace(/'s$/, "");
+    if (w.length > 5 && /ies$/.test(w)) return w.slice(0, -3) + "y";
+    if (w.length > 6 && /ing$/.test(w)) return w.slice(0, -3);
+    if (w.length > 5 && /ed$/.test(w)) return w.slice(0, -2);
+    if (w.length > 5 && /ly$/.test(w)) return w.slice(0, -2);
+    if (w.length > 4 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  function wordsOf(text) {
+    var out = {}, shown = {};
+    String(text || "").toLowerCase().replace(/[\u2018\u2019]/g, "'").split(/[^a-z']+/).forEach(function (w) {
+      w = w.replace(/^'+|'+$/g, "");
+      if (w.length < 4 || STOPSET[w]) return;
+      var s = stem(w); if (s.length < 4 || STOPSET[s]) return;
+      out[s] = 1; if (!shown[s]) shown[s] = w;
+    });
+    return { set: out, shown: shown };
+  }
+  function above(x, y) { for (var p = y.parent; p; p = p.parent) if (p === x) return true; return false; }
+  function suggestable(n) { return (n.kind === "q" || n.kind === "fq") && !n.hidden && !(n.bud && !n.open) && !n.isFlip; }
+  function nodeText(n) { return n.kind === "q" ? (n.data.text || n.label) : (n.data.body || n.label); }
+  var noSugg = {}; try { noSugg = JSON.parse(localStorage.getItem("qmap:nosugg") || "{}"); } catch (e) {}
+  function suggestions() {
+    var cand = nodes.filter(suggestable).map(function (n) { return { n: n, w: wordsOf(nodeText(n) + " " + (n.short || "")) }; });
+    var df = {};
+    cand.forEach(function (c) { Object.keys(c.w.set).forEach(function (s) { df[s] = (df[s] || 0) + 1; }); });
+    var N = cand.length, out = [];
+    for (var i = 0; i < N; i++) for (var j = i + 1; j < N; j++) {
+      var A = cand[i], B = cand[j], a = A.n, b = B.n;
+      if (above(a, b) || above(b, a)) continue;       // a reply under its own question isn't news
+      var key = pairKey(a.id, b.id);
+      if (linkEdges[key] || noSugg[key]) continue;
+      var shared = Object.keys(A.w.set).filter(function (s) { return B.w.set[s]; });
+      if (!shared.length) continue;
+      var score = 0;
+      shared.forEach(function (s) { score += Math.log((N + 1) / df[s]); });
+      if (score < 1.6) continue;                     // one very common word isn't enough
+      out.push({ a: a, b: b, key: key, score: score, words: shared.map(function (s) { return A.w.shown[s]; }) });
+    }
+    out.sort(function (x, y) { return y.score - x.score; });
+    return out.slice(0, 8);
+  }
+  var sugBox = h("div", "qsugg"); sugBox.hidden = true; host.appendChild(sugBox);
+  var preview = null;
+  function clearPreview() {
+    if (preview) { preview.a.g.classList.remove("pick"); preview.b.g.classList.remove("pick"); preview = null; temp.setAttribute("opacity", "0"); }
+  }
+  function showPair(A, B) {
+    clearPick(); clearPreview();
+    preview = { a: A, b: B };
+    A.g.classList.add("pick"); B.g.classList.add("pick");
+    temp.setAttribute("d", "M" + A.x.toFixed(1) + " " + A.y.toFixed(1) + "L" + B.x.toFixed(1) + " " + B.y.toFixed(1));
+    temp.setAttribute("opacity", ".9");
+    // bring both into view
+    var cx = (A.x + B.x) / 2, cy = (A.y + B.y) / 2, span = Math.max(Math.abs(A.x - B.x) + 260, Math.abs(A.y - B.y) + 200);
+    var room = W < 700 ? Math.min(W, H * .55) : Math.min(W - 380, H - 80);
+    var k = Math.max(.35, Math.min(1.4, room / span));
+    goal = { x: cx + (W < 700 ? 0 : 170 / k), y: cy + (W < 700 ? H * .2 / k : 0), k: k };
+  }
+  function readOf(n) {
+    var box = h("div", "read");
+    box.appendChild(h("p", "rq", nodeText(n)));
+    var c = countAll(n.id);
+    box.appendChild(h("p", "rmeta", c ? c + (c === 1 ? " reply so far" : " replies so far") : "No replies yet"));
+    return box;
+  }
+  function drawSugg() {
+    if (!frozen) return;
+    sugBox.textContent = "";
+    if (pickA && !preview) {
+      sugBox.appendChild(h("p", "lbl", "You picked"));
+      sugBox.appendChild(readOf(pickA));
+      sugBox.appendChild(h("p", "tip", "Now tap the question you want to connect it to."));
+    }
+    var list2 = suggestions();
+    sugBox.appendChild(h("p", "lbl", "Possible connections to consider"));
+    if (!list2.length) { sugBox.appendChild(h("p", "tip", "No suggestions right now. You can still connect any two questions by tapping one, then the other.")); sugBox.hidden = false; return; }
+    sugBox.appendChild(h("p", "tip", "These questions share words. Look them over and only connect the ones that really belong together."));
+    var ul = h("ul");
+    list2.forEach(function (s) {
+      var li = h("li"), on = preview && preview.a === s.a && preview.b === s.b;
+      if (on) li.className = "on";
+      var pair = h("button", "pair"); pair.type = "button";
+      pair.appendChild(h("b", null, nodeName(s.a))); pair.appendChild(document.createTextNode(" \u2194 ")); pair.appendChild(h("b", null, nodeName(s.b)));
+      pair.appendChild(h("small", null, "Both mention: " + s.words.slice(0, 4).join(", ")));
+      pair.addEventListener("click", function () { showPair(s.a, s.b); drawSugg(); });
+      li.appendChild(pair);
+      if (on) {
+        li.appendChild(readOf(s.a)); li.appendChild(readOf(s.b));
+        var row = h("div", "row");
+        var yes = h("button", "yes", "Yes, make this connection"); yes.type = "button";
+        var no = h("button", "no", "Not these"); no.type = "button";
+        yes.addEventListener("click", function () { var A = s.a, B = s.b; clearPreview(); sugBox.hidden = true; ask(A, B, s.words.slice(0, 3).join(", ")); });
+        no.addEventListener("click", function () {
+          noSugg[s.key] = 1; try { localStorage.setItem("qmap:nosugg", JSON.stringify(noSugg)); } catch (e) {}
+          clearPreview(); drawSugg();
+        });
+        row.appendChild(yes); row.appendChild(no); li.appendChild(row);
+      }
+      ul.appendChild(li);
+    });
+    sugBox.appendChild(ul);
+    sugBox.hidden = false;
   }
 
   /* ---------- start here: guided paths ----------
