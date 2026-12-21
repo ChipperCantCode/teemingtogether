@@ -20,6 +20,7 @@
 .qmap .lbl.branch{font-size:23px}
 .qmap .lbl.q{font-size:20px}
 .qmap .lbl.fq{font-size:16px}
+.qmap .node.big .lbl.fq{font-size:19px;font-weight:500}
 .qmap .node{cursor:pointer}
 .qmap .node .halo{opacity:.28;transition:opacity .3s}
 .qmap .node:hover .halo,.qmap .node.sel .halo{opacity:.55}

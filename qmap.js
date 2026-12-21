@@ -125,6 +125,7 @@
       var tt = el("title"); tt.textContent = n.label; c.appendChild(tt);
       g.appendChild(c);
     }
+    if (n.big) g.classList.add("big");
     g.__node = n; n.g = g;
     gNodes.appendChild(g);
     return n;
@@ -204,7 +205,7 @@
     n.moodG = g;
   }
 
-  var center = addNode({ id: "center", kind: "center", x0: 0, y0: 0, r: 26, color: "#e3a72f", label: Q.center.title });
+  var center = addNode({ id: "center", kind: "center", x0: 0, y0: 0, r: 26, color: "#e3a72f", label: Q.center.title, data: { id: "center", text: Q.center.title } });
   var NB = Q.branches.length;
   var angles = NB === 4 ? [-112, -22, 62, 158] : Q.branches.map(function (_, i) { return -112 + i * 360 / NB; });
   var fan = NB > 4 ? 27 : 44, BR = NB > 4 ? 1.22 : 1;
@@ -304,6 +305,15 @@
 
   /* children fan outward, away from where their parent came from */
   function childPos(p, i, kind) {
+    if (p.kind === "center") {
+      // big questions sit in the gaps between the branches, in a widening ring
+      var gaps = [], ang = Q.branches.map(function (b) { return Math.atan2(byId["b:" + b.id].y0, byId["b:" + b.id].x0); }).sort(function (a, b) { return a - b; });
+      ang.forEach(function (a, k) { var nx = k + 1 < ang.length ? ang[k + 1] : ang[0] + 2 * Math.PI; gaps.push((a + nx) / 2); });
+      var gi = i % gaps.length, lap = Math.floor(i / gaps.length);
+      var ga = gaps[gi] + (lap % 2 ? 1 : -1) * Math.min(lap, 3) * rad(9);
+      var gr = 150 + lap * 38;
+      return { x: Math.cos(ga) * gr, y: Math.sin(ga) * gr * .9 };
+    }
     // fan out to either side of the parent's label (which points straight outward)
     var out = Math.atan2(p.y0 - p.parent.y0, p.x0 - p.parent.x0);
     var ring = Math.floor(i / 8), slot = i % 8;
@@ -313,10 +323,11 @@
   }
   /* Lowercase the first letter on the map, like Tamsin's short labels (keeps acronyms like "AI"). */
   function soft(s) { s = String(s || ""); return /^[A-Z][^A-Z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
+  var BIGQ = "#c7891b"; // big questions share the center's gold
   function look(r, p) {
     var isQ = r.kind === "question";
     return {
-      color: isQ ? FOLLOW : r.stance && STANCE[r.stance] ? STANCE[r.stance].color : p.color,
+      color: isQ ? (p.kind === "center" ? BIGQ : FOLLOW) : r.stance && STANCE[r.stance] ? STANCE[r.stance].color : p.color,
       label: isQ ? r.body : r.name + (r.stance ? " \u00b7 " + STANCE[r.stance].label : "") + (r.body ? ": " + clip(r.body, 90) : ""),
       short: isQ ? soft(clip(r.body, 30)) : null
     };
@@ -329,7 +340,7 @@
     if (t) { t.textContent = n.short || n.label; t.setAttribute("fill", n.color); n.g.setAttribute("aria-label", n.label); }
     if (n.kind === "ans" && c) { c.setAttribute("fill", n.color); if (tt) tt.textContent = n.label; }
   }
-  function parentKey(r) { return r.parent_id ? "r:" + r.parent_id : "q:" + r.question_id; }
+  function parentKey(r) { return r.parent_id ? "r:" + r.parent_id : r.question_id === "center" ? "center" : "q:" + r.question_id; }
   function addRow(r, fresh) {
     var p = byId[parentKey(r)];
     if (!p) return false;
@@ -338,9 +349,9 @@
     var pos = childPos(p, kids[p.id].length - 1, isQ ? "fq" : "ans");
     var L = look(r, p);
     var n = addNode({
-      id: "r:" + r.id, kind: isQ ? "fq" : "ans", x0: pos.x, y0: pos.y, r: isQ ? 7.5 : 5.2, fresh: fresh,
+      id: "r:" + r.id, kind: isQ ? "fq" : "ans", x0: pos.x, y0: pos.y, r: p.kind === "center" ? 11 : isQ ? 7.5 : 5.2, fresh: fresh,
       color: L.color, label: L.label, short: L.short,
-      data: r, parent: p, root: p.kind === "q" ? p : p.root
+      data: r, parent: p, root: p.kind === "q" || p.kind === "center" ? p : p.root, big: p.kind === "center"
     });
     addEdge(p, n);
     return true;
@@ -551,6 +562,11 @@
       var c = b.questions.reduce(function (s, q) { return s + countAll("q:" + q.id); }, 0);
       return { label: b.title, node: byId["b:" + b.id], count: c };
     })));
+    var bigs = kids.center || [];
+    inner.appendChild(h("span", "sub-eyebrow", "Big questions"));
+    inner.appendChild(h("p", "note big-help", "Got a question big enough to be its own branch? Ask it here and it grows right off the center of the map."));
+    inner.appendChild(replyForm(center, center, false));
+    if (bigs.length) inner.appendChild(tendrils(bigs.map(function (r) { return { label: r.body, node: byId["r:" + r.id], count: countAll("r:" + r.id) }; })));
   }
   /* Breadcrumbs: every step back up the tree, each one flies the map there. */
   function crumbName(m) {
@@ -595,7 +611,7 @@
       if (r.body) inner.appendChild(h("h2", "ans-body", r.body));
       var on = h("p", "asked");
       on.appendChild(document.createTextNode("In reply to "));
-      var up = h("button", "inline", n.parent.kind === "q" ? q.text : clip(n.parent.data.body, 60));
+      var up = h("button", "inline", n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
       up.type = "button"; up.addEventListener("click", function () { select(n.parent, true); });
       on.appendChild(up);
       inner.appendChild(on);
@@ -608,7 +624,7 @@
     } else {
       var by = h("p", "asked");
       by.appendChild(document.createTextNode("Asked by " + r.name + ", " + ago(r.created_at) + ", on "));
-      var back = h("button", "inline", n.parent.kind === "q" ? q.text : clip(n.parent.data.body, 60));
+      var back = h("button", "inline", n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
       back.type = "button"; back.addEventListener("click", function () { select(n.parent, true); });
       by.appendChild(back);
       if (r.edited_at) by.appendChild(document.createTextNode(" (edited)"));
@@ -848,7 +864,8 @@
   }
 
   function replyForm(n, root, stanceOK) {
-    var mode = "answer", chosen = null;
+    var bigQ = n.kind === "center";
+    var mode = bigQ ? "question" : "answer", chosen = null;
     var form = h("form", "qform");
     var modes = h("div", "modes"), stBox = h("div", "stances");
     var name = h("input"), text = h("textarea"), btn = h("button", "btn", "Add your answer");
@@ -866,7 +883,7 @@
     });
     // follow-up first: people tend to answer anyway, so the question option gets the front seat
     modes.appendChild(mQ); modes.appendChild(mA);
-    form.appendChild(modes);
+    if (!bigQ) form.appendChild(modes);
     var sb = [];
     Object.keys(STANCE).forEach(function (k) {
       var bt = h("button", null, STANCE[k].label);
@@ -881,7 +898,8 @@
     form.appendChild(stBox);
     name.placeholder = "Your first name"; name.maxLength = 40; name.autocomplete = "given-name";
     name.value = localStorage.getItem("qmap:name") || "";
-    text.placeholder = stanceOK ? "Say why\u2026" : "Your answer\u2026"; text.maxLength = 2000;
+    text.placeholder = bigQ ? "Your big question\u2026" : stanceOK ? "Say why\u2026" : "Your answer\u2026"; text.maxLength = bigQ ? 300 : 2000;
+    if (bigQ) btn.textContent = "Ask your big question";
     btn.type = "submit";
     var msg = h("p", "msg", store.shared ? "" : "Preview mode: replies are saved in this browser only.");
     var geoPick = GEO.on && stanceOK ? GEO.picker() : null;
@@ -908,7 +926,7 @@
       btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving\u2026";
       localStorage.setItem("qmap:name", name.value.trim());
       store.add({
-        question_id: root.data.id, parent_id: n.kind === "q" ? null : n.data.id, kind: mode,
+        question_id: root.data.id, parent_id: n.kind === "q" || bigQ ? null : n.data.id, kind: mode,
         name: name.value, stance: mode === "answer" ? chosen : null, body: body,
         geometry: mode === "answer" && geoPick ? geoPick.get() : null
       }).then(function (row) {
