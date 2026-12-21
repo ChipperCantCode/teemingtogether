@@ -1601,6 +1601,7 @@
   function toggleList(on) {
     if (on) { closePanel(); buildList(); }
     list.classList.toggle("open", on);
+    document.getElementById("qmap").classList.toggle("listing", on); // keeps the Map view button above the list
     btnList.innerHTML = on ? "<span class=\"long\">Map view</span><span class=\"short\">Map</span>" : "<span class=\"long\">List view</span><span class=\"short\">List</span>";
   }
   btnList.addEventListener("click", function () { toggleList(!list.classList.contains("open")); });
