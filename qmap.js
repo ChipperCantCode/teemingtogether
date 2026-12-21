@@ -167,7 +167,8 @@
     gEdges.appendChild(p);
     var e = { a: a, b: b, p: p, bend: (Math.random() - .5) * .45, beads: [] };
     if (b.bud && !b.open) { p.classList.add("budedge"); b.edge = e; }
-    var nb = { branch: 4, q: 3, fq: 2, ans: 1 }[b.kind];
+    // Ants are born, not placed: one per thing the class adds (see bornAnt). Answer trails keep a small dot.
+    var nb = { ans: 1 }[b.kind] || 0;
     e.w0 = w;
     for (var i = 0; i < nb; i++) addBead(e, i / nb + Math.random() * .12, i % 2 === 1);
     edges.push(e);
@@ -189,6 +190,27 @@
     return bd;
   }
 
+  /* ---------- born ants (Chipper's rule, Dec 21) ----------
+     One ant comes into existence for every thing the class adds: an answer, a
+     follow-up, a flip or a connection. Its home hill is the thing it came FROM
+     (the question that got answered), so a question only becomes a hill once
+     somebody answers it. A new ant sets off from its hill straight away carrying
+     a leaf to the new thing, then shuttles back and forth. Its name comes from
+     its reply's id (no AI), so it is the same ant for everyone, every visit. */
+  var ANTNAMES = ["Wren", "Moss", "Pip", "Fern", "Juniper", "Clover", "Sorrel", "Bramble", "Tansy", "Nettle", "Basil", "Sage", "Rue", "Yarrow", "Bean", "Pebble", "Twig", "Burr", "Thistle", "Hazel", "Rowan", "Maple", "Olive", "Pepper", "Sprout", "Dot", "Crumb", "Button", "Acorn", "Mallow", "Lichen", "Quill", "Tuft", "Sedge", "Midge", "Bodhi", "Chicory", "Fennel", "Marigold", "Nutmeg"];
+  function idHash(str) { var x = 2166136261; for (var i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; }
+  var bornCount = 0;
+  function bornAnt(e, home, r, fresh) {
+    var hsh = idHash(String(r.id));
+    var bd = { born: true, ant: true, sc: 1.15, home: home, row: r, name: ANTNAMES[hsh % ANTNAMES.length],
+      sp: .00005 + (hsh % 1000) / 1000 * .00003, off: fresh ? 0 : (hsh % 997) / 997, t0: fresh ? performance.now() : 0 };
+    // about one in three is one of the motley crew: walks a bit, forgets why, turns back
+    if (hsh % 3 === 2 && !fresh) { bd.dither = .05 + (hsh % 7) / 100; bd.ph = (hsh % 628) / 100; bd.dsp = .0009 + (hsh % 8) / 10000; }
+    bd.c = el("use", { href: "#leafant" });
+    gBeads.appendChild(bd.c); e.beads.push(bd); bornCount++;
+    return bd;
+  }
+
   /* ---------- pheromone trails and mood rings ----------
      Like real ant trails, a path gets stronger the more it is used: branches
      leading to busy questions grow thicker and brighter and draw extra ants.
@@ -205,13 +227,6 @@
       var k = Math.min(1, Math.sqrt(c) / 4);          // 16+ replies = full strength
       e.p.setAttribute("stroke-width", (e.w0 * (1 + 1.3 * k)).toFixed(2));
       e.p.setAttribute("opacity", (.42 + .38 * k).toFixed(2));
-      var want = (e.extra || 0), goal = Math.min(e.b.kind === "fq" ? 2 : 5, Math.ceil(c / 2));
-      for (; want < goal; want++) {
-        var nb2 = addBead(e, Math.random(), want % 2 === 0);
-        // every third newcomer is one of the motley crew: walks a bit, forgets why, turns back
-        if (nb2.ant && want % 3 === 2) { nb2.dither = .05 + Math.random() * .06; nb2.ph = Math.random() * 6.28; nb2.dsp = .0009 + Math.random() * .0008; }
-      }
-      e.extra = Math.max(want, e.extra || 0);
     });
     nodes.forEach(function (n) {
       if (n.kind === "ans" && !n.big && (kids[n.id] || []).length) { n.big = true; n.r = 7; n.g.querySelector("circle").setAttribute("r", 7); }
@@ -461,7 +476,7 @@
   // pick one ant already walking this question's trail (or the nearest ant) and let it glow
   function enlighten(n, fresh) {
     var pick = null;
-    edges.forEach(function (e) { (e.beads || []).forEach(function (bd) { if (!pick && bd.ant && !bd.zen && e.b === n) pick = bd; }); });
+    edges.forEach(function (e) { (e.beads || []).forEach(function (bd) { if (!pick && bd.ant && !bd.zen && (bd.home === n || e.b === n)) pick = bd; }); });
     if (!pick) {
       var best = 1e9;
       edges.forEach(function (e) {
@@ -665,6 +680,7 @@
     });
     var ne = addEdge(p, n);
     if (p.realm) { n.realm = ne.realm = p.realm; }
+    bornAnt(ne, p, r, fresh);
     return true;
   }
   /* Copy an edited reply onto the one already on the map. True if anything changed. */
@@ -775,6 +791,13 @@
       ed.beads.forEach(function (bd) {
         var s = reduce ? bd.off : (t * bd.sp + bd.off) % 1;
         if (bd.back) s = 1 - s;
+        if (bd.born && !bd.dither) {
+          // out to the new thing carrying a leaf, home again empty-handed
+          var ph = reduce ? bd.off : ((t - bd.t0) * bd.sp + bd.off) % 2;
+          var home = ph >= 1; s = home ? 2 - ph : ph;
+          if (bd.home && ed.b === bd.home) s = 1 - s;
+          if (home !== bd.goingHome) { bd.goingHome = home; bd.back = home !== (ed.b === bd.home); if (!bd.zen) bd.c.setAttribute("href", home ? "#ant" : "#leafant"); }
+        }
         var dirFlip = false;
         if (bd.dither) {
           s = .2 + (bd.off % .6) + Math.sin(t * bd.dsp + bd.ph) * bd.dither;
@@ -933,7 +956,7 @@
   function antsNow() {
     var out = [];
     edges.forEach(function (e) {
-      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.zen ? "zen" : bd.dither ? "dither" : "trail", home: e.b.kind === "branch" ? center : e.b, e: e }); });
+      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.zen ? "zen" : bd.dither ? "dither" : "trail", home: bd.home || (e.b.kind === "branch" ? center : e.b), e: e }); });
     });
     crew.forEach(function (m) {
       if (m.kind === "spin") out.push({ a: m.a, who: "spin", home: m.n });
@@ -1002,7 +1025,8 @@
     var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.title = "Close";
     x.addEventListener("click", stopFollow);
     antCard.appendChild(x);
-    antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + W8[0]));
+    antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + (it.a.name ? it.a.name + ", " + W8[0].toLowerCase() : W8[0])));
+    if (it.a.row && it.a.row.name) antCard.appendChild(h("p", "born", "Born when " + it.a.row.name + " added " + (it.e && it.e.link ? "a connection" : it.a.row.kind === "flip" ? "a flip" : it.a.row.kind === "question" ? "a follow-up question" : "an answer") + " here."));
     if (it.who === "zen" && it.a.zenHome) {
       // how this one turned gold, tied to the hill where it happened
       var zh = it.a.zenHome, job = h("p", "job"), pairs = zenLevel(zh);
@@ -1026,10 +1050,10 @@
     var ol = h("ol");
     function line(n, note) { var li = h("li"); li.appendChild(hillBtn(n)); if (note) li.appendChild(document.createTextNode(" " + note)); ol.appendChild(li); }
     if (it.e) {
-      var other = it.e.b.kind === "branch" ? it.e.b : it.e.a, bd = it.a;
+      var other = it.e.a === it.home ? it.e.b : it.e.b.kind === "branch" ? it.e.b : it.e.a, bd = it.a;
       line(it.home); line(other);
       if (!bd.dither) {
-        var trips = Math.max(0, Math.floor(now * bd.sp + bd.off));
+        var trips = Math.max(0, Math.floor(bd.born ? ((now - bd.t0) * bd.sp + bd.off) / 2 : now * bd.sp + bd.off));
         hist.appendChild(ol);
         hist.appendChild(h("p", "note", "Back and forth between these two, " + trips + (trips === 1 ? " trip" : " trips") + " since you got here."));
       } else { hist.appendChild(ol); hist.appendChild(h("p", "note", "Mostly forgets where it was going halfway.")); }
@@ -1729,6 +1753,7 @@
     });
     n.g.classList.add("flipnode");
     var e = addEdge(q, n); e.realm = q; e.p.classList.add("flipedge");
+    bornAnt(e, q, r, fresh);
   }
   function cloudFor(q) {
     if (q.cloud) return q.cloud;
@@ -2056,11 +2081,7 @@
     e.p.setAttribute("stroke-width", (1.6 + 1.4 * Math.sqrt(c - 1)).toFixed(2));
     e.p.setAttribute("opacity", Math.min(.85, .5 + .08 * c).toFixed(2));
     if (c > 1) e.p.removeAttribute("stroke-dasharray");      // walked enough to be a real trail
-    for (var want = Math.min(8, 1 + c); e.beads.length < want;) {
-      var bd = { off: Math.random(), sp: .00004 + Math.random() * .00003, back: e.beads.length % 2 === 1, ant: true, sc: 1.05 };
-      bd.c = el("use", { href: e.beads.length % 3 === 0 ? "#leafant" : "#ant" });
-      gBeads.appendChild(bd.c); e.beads.push(bd);
-    }
+    bornAnt(e, A, r, false);   // one ant per connection, from the first end
     return true;
   }
   function ingestLinks(rs) { var any = false; (rs || []).forEach(function (r) { if (addLinkRow(r)) any = true; }); return any; }
