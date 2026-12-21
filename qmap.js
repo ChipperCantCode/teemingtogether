@@ -27,7 +27,7 @@
   var sky = el("g", { "class": "sky" });
   var world = el("g"), gRealm = el("g", { "class": "realms" }), gEdges = el("g", { "class": "edges" }), gBeads = el("g", { "class": "beads" }), gNodes = el("g", { "class": "nodes" });
   world.appendChild(gRealm); world.appendChild(gEdges); world.appendChild(gBeads); world.appendChild(gNodes);
-  svg.appendChild(defs()); svg.appendChild(sky); svg.appendChild(world);
+  svg.appendChild(defs()); haloFill("#f2c45f"); svg.appendChild(sky); svg.appendChild(world);
 
   var nodes = [], byId = {}, edges = [], kids = {}, pending = [];
   var OPENED = {}; try { OPENED = JSON.parse(localStorage.getItem("qmap:opened") || "{}"); } catch (e) {}
@@ -53,8 +53,20 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  var haloDefs, haloSeen = haloSeen || {};   // defs() runs before this line, so don't reset haloDefs here
+  function haloFill(color) {
+    var k = String(color).replace(/[^0-9a-z]/gi, "");
+    haloSeen = haloSeen || {};
+    if (!haloSeen[k] && haloDefs) {
+      var g = el("radialGradient", { id: "halo-" + k });
+      [["0", "1"], [".35", ".85"], [".7", ".3"], ["1", "0"]].forEach(function (st) { g.appendChild(el("stop", { offset: st[0], "stop-color": color, "stop-opacity": st[1] })); });
+      haloDefs.appendChild(g); haloSeen[k] = true;
+    }
+    return "url(#halo-" + k + ")";
+  }
   function defs() {
     var d = el("defs"), f = el("filter", { id: "soft", x: "-100%", y: "-100%", width: "300%", height: "300%" });
+    haloDefs = d;
     f.appendChild(el("feGaussianBlur", { stdDeviation: "8" }));
     d.appendChild(f);
     var fog = el("radialGradient", { id: "realmfog" });
@@ -138,7 +150,9 @@
       g.setAttribute("tabindex", "0");
       g.setAttribute("role", "button");
       g.setAttribute("aria-label", n.label);
-      g.appendChild(el("circle", { "class": "halo", r: n.r * 2.7, fill: n.color, filter: "url(#soft)" }));
+      // a soft glow made with a gradient, not a blur filter: blurring 100+ moving circles every
+      // frame made phones flash and stutter (Chipper, Dec 21)
+      g.appendChild(el("circle", { "class": "halo", r: n.r * 2.7, fill: haloFill(n.color) }));
       g.appendChild(el("circle", { "class": "ring", r: n.r + 8, stroke: n.color }));
       g.appendChild(el("path", { "class": "core", d: wobble(n.r), fill: n.color, "fill-opacity": ".22", stroke: n.color, "stroke-width": n.kind === "center" ? 2 : 1.6 }));
       g.appendChild(el("circle", { "class": "pip", r: n.r * (n.kind === "center" ? .34 : .42), fill: n.color }));
@@ -890,6 +904,7 @@
     if (n.kind === "fq") return 2;
     return 3;
   }
+  var focusNow = null, focusWant = null, focusSince = 0;
   function keepLabelsOnScreen() {
     var pad = 8, k = cam.k;
     var deep = k / (home.k || 1);
@@ -901,6 +916,13 @@
       var sx = W / 2 + (n.x - cam.x) * k, sy = H / 2 + (n.y - cam.y) * k;
       if (sx > 0 && sx < W && sy > 0 && sy < H) focus = Math.min(focus, rankOf(n));
     });
+    // only change heading sizes once the new level has held for a moment, so labels
+    // don't jump sizes back and forth while things drift or refold past the edge
+    var nowF = performance.now();
+    if (focusNow == null) focusNow = focus;
+    if (focus !== focusNow) { if (focusWant !== focus) { focusWant = focus; focusSince = nowF; } else if (nowF - focusSince > 900) focusNow = focus; }
+    else focusWant = null;
+    focus = focusNow;
     var grow = Math.min(1, Math.max(.72, k * 1.4));           // home view stays readable on phones
     var list = [];
     nodes.forEach(function (n) {
@@ -934,9 +956,12 @@
     var placed = [];
     list.forEach(function (L) {
       var off = L.x1 < 0 || L.x0 > W || L.y1 < 0 || L.y0 > H, hit = false;
+      // a hidden label needs a little extra room before it comes back, so labels that
+      // barely touch don't blink on and off as the map drifts
+      var m = L.n.lbl.classList.contains("lblhide") ? 8 : 0;
       if (!off) for (var i = 0; i < placed.length; i++) {
         var P = placed[i];
-        if (L.x0 < P.x1 && L.x1 > P.x0 && L.y0 < P.y1 && L.y1 > P.y0) { hit = true; break; }
+        if (L.x0 - m < P.x1 && L.x1 + m > P.x0 && L.y0 - m < P.y1 && L.y1 + m > P.y0) { hit = true; break; }
       }
       if (!hit && !off) placed.push(L);
       L.n.lbl.classList.toggle("lblhide", hit);
@@ -1288,6 +1313,12 @@
     inner.appendChild(crumbs(n));
     inner.appendChild(h("h2", null, b.title));
     inner.appendChild(h("p", "note", b.blurb));
+    if (n.pf) {
+      // a refolded pocket can be flipped back right here (Chipper)
+      var back = h("button", "flipbtn foldback", "\u21c4 Flip back to " + n.pf.a); back.type = "button";
+      back.addEventListener("click", function () { var id = n.pf.id; setFold(netFlipped().filter(function (x) { return x !== id; })); });
+      inner.appendChild(back);
+    }
     inner.appendChild(h("span", "sub-eyebrow", "Tendrils"));
     inner.appendChild(tendrils(b.questions.map(function (q) { return { label: q.text, node: byId["q:" + q.id], count: countAll("q:" + q.id) }; })));
     var tr = trailsFor(n); if (tr) inner.appendChild(tr);
