@@ -971,7 +971,7 @@
   function drawAntCard(it) {
     var W8 = ANTWHO[it.who], now = performance.now();
     antCard.textContent = "";
-    var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Stop following this ant");
+    var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.title = "Close";
     x.addEventListener("click", stopFollow);
     antCard.appendChild(x);
     antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + W8[0]));
