@@ -4,7 +4,7 @@
    Light and pretty: a soft desert-dawn sky with gold and lavender dust. */
 .qpage{--qserif:"Cormorant Garamond","Lora",Georgia,serif;--cinzel:"Cinzel","Cormorant Garamond",serif;--plum:#5b3a6e;--cream:#fffaf1;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 .qpage{overflow:hidden}
-.qmap{position:relative;min-height:480px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
+.qmap{position:relative;min-height:480px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   background:
     radial-gradient(ellipse 55% 45% at 50% 50%,rgba(255,255,255,.95) 0%,rgba(255,255,255,0) 70%),
     radial-gradient(ellipse 60% 50% at 85% 10%,rgba(200,170,235,.38),transparent 70%),

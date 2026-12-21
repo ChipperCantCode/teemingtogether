@@ -976,7 +976,11 @@
       return;
     }
     if (linking) { linkMove(e); return; }
-    if (hold && !hold.done && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) { endHold(); hold = null; }
+    // fingers wobble over a 4-second hold: allow a little drift before it counts as a drag
+    if (hold && !hold.done) {
+      if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 22) { endHold(); hold = null; }
+      else return;
+    }
     if (!drag) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; svg.classList.add("dragging"); stopFollow(); }
@@ -1023,7 +1027,7 @@
   }
   function antNear(sx, sy) {
     var r = svg.getBoundingClientRect(), wx = cam.x + (sx - r.left - W / 2) / cam.k, wy = cam.y + (sy - r.top - H / 2) / cam.k;
-    var best = null, bd = 28 / cam.k;                 // a generous target: ants are small and busy
+    var best = null, bd = 34 / cam.k;                 // a generous target: ants are small, busy, and fingers are big
     antsNow().forEach(function (it) {
       if (!antShown(it.a)) return;
       var d = Math.hypot(it.a.x - wx, it.a.y - wy);
@@ -1042,6 +1046,14 @@
   function startHold(e) {
     if (frozen || Object.keys(pts).length > 1) return;
     if (e.target && (e.target.__rock || e.target.__grass)) return;          // the rocks keep their own taps (and the host door)
+    // nodes come first (Chipper): a press that starts on a node is for the node, not an ant
+    // (only the dot itself and a finger's width around it; the soft glow around a node doesn't count)
+    for (var tn = e.target; tn && tn !== svg; tn = tn.parentNode) if (tn.__node) {
+      var nn = tn.__node, rb = svg.getBoundingClientRect();
+      var nx = rb.left + W / 2 + (nn.x - cam.x) * cam.k, ny = rb.top + H / 2 + (nn.y - cam.y) * cam.k;
+      if (Math.hypot(e.clientX - nx, e.clientY - ny) < nn.r * cam.k + 10) return;
+      break;
+    }
     var it = antNear(e.clientX, e.clientY); if (!it) return;
     var a = it.a;
     hold = { it: it, x: e.clientX, y: e.clientY, href: a.c.getAttribute("href"), t0: performance.now() };
@@ -1049,6 +1061,7 @@
     if (hold.href === "#ant" || hold.href === "#leafant") a.c.setAttribute("href", "#antwig");
     var ring = el("circle", { "class": "holdring", r: (16 / cam.k).toFixed(2), cx: a.x.toFixed(1), cy: a.y.toFixed(1), "stroke-width": (2.2 / cam.k).toFixed(2), pathLength: "100" });
     gZen.appendChild(ring); hold.ring = ring;
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) {}   // a tiny buzz: "got it, keep holding"
     hold.timer = setTimeout(function () { var it2 = hold.it; endHold(); hold = { done: true }; followAnt(it2); }, HOLD_MS);
   }
   function endHold() {
@@ -1166,6 +1179,7 @@
     drag = null; svg.classList.remove("dragging");
   }
   svg.addEventListener("pointerup", up);
+  svg.addEventListener("contextmenu", function (e) { e.preventDefault(); });   // phones: a long press is ours, not the browser's
   svg.addEventListener("pointercancel", up);
   svg.addEventListener("wheel", function (e) {
     userMoved = true; slowCamUntil = 0; stopFollow();
