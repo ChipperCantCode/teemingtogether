@@ -341,8 +341,10 @@
      Chipper's pet rock from the curiosity cabinet at raerae.org; the others
      follow his pattern: each pat makes them happier, and they remember. */
   var ROCKS = [
-    { name: "Doris", hint: "Doris is a rock. Something is always hiding behind Doris." },
+    { name: "Lucy", hint: "Lucy is Tamsin\u2019s rock. Something is always hiding behind Lucy." },
     { name: "Gerald", hint: "Gerald is a rock. Gerald would like to be petted.", link: { href: "https://raerae.org/", text: "Gerald\u2019s first home is Chipper\u2019s cabinet of curiosities at raerae.org (opens in a new tab)" } },
+    { name: "Ricky", hint: "Ricky is a rock from the desert near the BILD lab. Ricky keeps an eye on Lucy." },
+    { name: "Doris", hint: "Doris is a rock. Doris naps in the sun between trips." },
     { name: "Agnes", hint: "Agnes is a rock. Agnes was here before the ants." },
     { name: "Mortimer", hint: "Mortimer is a rock. Mortimer is mostly moss on one side." },
     { name: "Sylvia", hint: "Sylvia is a rock. Sylvia loves being carried somewhere new." },
@@ -1850,8 +1852,10 @@
       });
       loop.appendChild(h("span", "arr back", "\u21ba \u2026which seem to prove what we assumed"));
       body.appendChild(loop);
-      var ex = h("p", "flip-ex"); ex.appendChild(h("b", null, "Tamsin: ")); ex.appendChild(document.createTextNode("\u201c" + Q.flipExample + "\u201d"));
-      body.appendChild(ex);
+      // Tamsin gave one example of the loop, and it is about Human Flaw. Show it only
+      // where it fits; other beliefs get her own examples if she sends them (Q.lenses[x].example).
+      var exText = L.example || (q.lens === "human-flaw" ? Q.flipExample : null);
+      if (exText) { var ex = h("p", "flip-ex"); ex.appendChild(h("b", null, "Tamsin\u2019s example: ")); ex.appendChild(document.createTextNode("\u201c" + exText + "\u201d")); body.appendChild(ex); }
       // the card that turns over
       var card = h("div", "flip-card");
       var front = h("div", "face front"), back = h("div", "face back");
