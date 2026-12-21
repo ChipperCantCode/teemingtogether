@@ -396,7 +396,7 @@
     nodes.forEach(function (n) { if (n.kind !== "center" && n.kind !== "branch" && n.kind !== "q") return; minX = Math.min(minX, n.x0); maxX = Math.max(maxX, n.x0); minY = Math.min(minY, n.y0); maxY = Math.max(maxY, n.y0); });
     var bw = maxX - minX + 300, bh = maxY - minY + 150;
     var k = Math.max(.42, Math.min(1.15, Math.min(W / bw, (H - (W < 700 ? 70 : 90)) / bh)));
-    home = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 - (W < 700 ? 20 : 30) / k, k: k };
+    home = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 - (W < 700 ? 40 : 30) / k, k: k };
     if (!selected) { goal = Object.assign({}, home); if (!camSet) { cam = Object.assign({}, home); camSet = true; } }
   }
   function focusOn(n) {
@@ -733,7 +733,7 @@
   pill.type = "button"; pill.hidden = true;
   (document.querySelector(".qtools") || host).appendChild(pill);
   function showPill(Nm, ds) {
-    pill.textContent = "\u2726 From the call (" + ds.length + ")";
+    pill.innerHTML = "\u2726 <span class=\"long\">From the call</span><span class=\"short\">The call</span> (" + ds.length + ")";
     pill.setAttribute("aria-label", Nm + ", you have " + ds.length + " thoughts from the call you can add");
     pill.hidden = false;
     pill.onclick = function () {
