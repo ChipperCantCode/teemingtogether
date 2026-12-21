@@ -200,33 +200,45 @@
   var ANTNAMES = ["Wren", "Moss", "Pip", "Fern", "Juniper", "Clover", "Sorrel", "Bramble", "Tansy", "Nettle", "Basil", "Sage", "Rue", "Yarrow", "Bean", "Pebble", "Twig", "Burr", "Thistle", "Hazel", "Rowan", "Maple", "Olive", "Pepper", "Sprout", "Dot", "Crumb", "Button", "Acorn", "Mallow", "Lichen", "Quill", "Tuft", "Sedge", "Midge", "Bodhi", "Chicory", "Fennel", "Marigold", "Nutmeg"];
   function idHash(str) { var x = 2166136261; for (var i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; }
   var bornCount = 0;
-  function bornAnt(e, home, r, fresh) {
-    var hsh = idHash(String(r.id));
+  function bornAnt(e, home, r, fresh, lvl) {
+    var hsh = idHash(String(r.id) + (lvl ? ":" + lvl : ""));
     var bd = { born: true, ant: true, sc: 1.15, home: home, row: r, name: ANTNAMES[hsh % ANTNAMES.length],
       sp: .00005 + (hsh % 1000) / 1000 * .00003, off: fresh ? 0 : (hsh % 997) / 997, t0: fresh ? performance.now() : 0 };
     // about one in three is one of the motley crew: walks a bit, forgets why, turns back
     if (hsh % 3 === 2 && !fresh) { bd.dither = .05 + (hsh % 7) / 100; bd.ph = (hsh % 628) / 100; bd.dsp = .0009 + (hsh % 8) / 10000; }
     bd.c = el("use", { href: "#leafant" });
+    if (lvl) { bd.up = true; bd.home = null; }   // its hill is whatever the trail starts from (refold can move it)
     gBeads.appendChild(bd.c); e.beads.push(bd); bornCount++;
     return bd;
   }
+  /* Chipper: when something is added, every question up the chain that led to it
+     (follow-up, statement, branch, the center) also gets an ant, walking the trail
+     one step toward the new thing. Answers in the chain don't add extra ants. */
+  function upChain(from, r, fresh) {
+    var child = from, x = from.parent, lvl = 1;
+    while (x && lvl < 8) {
+      if (x.kind !== "ans") {
+        for (var i = 0; i < edges.length; i++) { var e = edges[i]; if (e.a === x && e.b === child && !e.link) { bornAnt(e, x, r, fresh, lvl); break; } }
+      }
+      child = x; x = x.parent; lvl++;
+    }
+  }
 
   /* ---------- pheromone trails and mood rings ----------
-     Like real ant trails, a path gets stronger the more it is used: branches
-     leading to busy questions grow thicker and brighter and draw extra ants.
+     Like real ant trails, a path gets stronger the more it is used: its width
+     comes from how many ants walk it (every reply sends one up each trail it hangs from).
      Each question also wears a thin ring split by how people answered:
      agree, disagree, it depends. */
   var MOOD = ["agree", "depends", "disagree"];
   function heat() {
     edges.forEach(function (e) {
       if (e.link) return;
-      if (e.b.kind !== "branch" && e.b.kind !== "q" && e.b.kind !== "fq") return;
-      var c = e.b.kind === "branch"
-        ? e.b.data.questions.reduce(function (s, q) { return s + countAll("q:" + q.id); }, 0)
-        : countAll(e.b.id);
-      var k = Math.min(1, Math.sqrt(c) / 4);          // 16+ replies = full strength
-      e.p.setAttribute("stroke-width", (e.w0 * (1 + 1.3 * k)).toFixed(2));
-      e.p.setAttribute("opacity", (.42 + .38 * k).toFixed(2));
+      if (e.b.isFlip) return;
+      // Chipper: the ants decide how big a path is. More ants walking it, thicker and brighter.
+      var n = (e.beads || []).filter(function (bd) { return bd.born; }).length;
+      var k = Math.min(1, Math.sqrt(n) / 5);           // 25+ ants = full strength
+      e.p.setAttribute("stroke-width", Math.min(14, 1 + 1.5 * Math.sqrt(n)).toFixed(2));
+      e.p.setAttribute("opacity", (.3 + .5 * k).toFixed(2));
     });
     nodes.forEach(function (n) {
       if (n.kind === "ans" && !n.big && (kids[n.id] || []).length) { n.big = true; n.r = 7; n.g.querySelector("circle").setAttribute("r", 7); }
@@ -480,7 +492,7 @@
       crew.push(m);
     }
   }
-  syncDecoys();
+  heat(); syncDecoys();
 
   /* Enlightened ants (Inani's idea, Chipper's rules): enjoyable disagreement
      enlightens ants. Each agree-and-disagree pair a question gathers (up to 6)
@@ -716,7 +728,7 @@
     });
     var ne = addEdge(p, n);
     if (p.realm) { n.realm = ne.realm = p.realm; }
-    bornAnt(ne, p, r, fresh);
+    bornAnt(ne, p, r, fresh); upChain(p, r, fresh);
     return true;
   }
   /* Copy an edited reply onto the one already on the map. True if anything changed. */
@@ -992,7 +1004,7 @@
   function antsNow() {
     var out = [];
     edges.forEach(function (e) {
-      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.zen ? "zen" : bd.dither ? "dither" : "trail", home: bd.home || (e.b.kind === "branch" ? center : e.b), e: e }); });
+      (e.beads || []).forEach(function (bd) { if (bd.ant) out.push({ a: bd, who: bd.zen ? "zen" : bd.dither ? "dither" : "trail", home: bd.home || (bd.up ? e.a : e.b.kind === "branch" ? center : e.b), e: e }); });
     });
     crew.forEach(function (m) {
       if (m.kind === "spin") out.push({ a: m.a, who: "spin", home: m.n });
@@ -1062,7 +1074,7 @@
     x.addEventListener("click", stopFollow);
     antCard.appendChild(x);
     antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + (it.a.name ? it.a.name + ", " + W8[0].toLowerCase() : W8[0])));
-    if (it.a.row && it.a.row.name) antCard.appendChild(h("p", "born", "Born when " + it.a.row.name + " added " + (it.e && it.e.link ? "a connection" : it.a.row.kind === "flip" ? "a flip" : it.a.row.kind === "question" ? "a follow-up question" : "an answer") + " here."));
+    if (it.a.row && it.a.row.name) antCard.appendChild(h("p", "born", "Born when " + it.a.row.name + " added " + (it.e && it.e.link ? "a connection" : it.a.row.kind === "flip" ? "a flip" : it.a.row.kind === "question" ? "a follow-up question" : "an answer") + (it.a.up ? " further along this trail." : " here.")));
     if (it.who === "zen" && it.a.zenHome) {
       // how this one turned gold, tied to the hill where it happened
       var zh = it.a.zenHome, job = h("p", "job"), pairs = zenLevel(zh);
@@ -1793,7 +1805,7 @@
     });
     n.g.classList.add("flipnode");
     var e = addEdge(q, n); e.realm = q; e.p.classList.add("flipedge");
-    bornAnt(e, q, r, fresh);
+    bornAnt(e, q, r, fresh); upChain(q, r, fresh);
   }
   function cloudFor(q) {
     if (q.cloud) return q.cloud;
