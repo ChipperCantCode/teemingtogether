@@ -542,3 +542,13 @@ body.hosting .helpbtn{bottom:64px}
 .antcard .been ol{margin:0 0 4px;padding-left:20px}
 .antcard .note{font-size:12.5px;color:#7b8f95}
 .antcard .fact{font-size:12.5px;color:#55707a;border-top:1px solid rgba(29,78,92,.12);padding-top:6px;margin-top:6px}
+
+/* Top bar (Chipper's ask): "Teeming Together" and "The Assumption Game" sit together in the bar,
+   readable, instead of faint words floating over the map */
+.site-tt .brand .bname{display:flex;flex-direction:column;line-height:1.15}
+.site-tt .brand .bname b{font-weight:600;font-size:17px;color:#1f2a24}
+.site-tt .brand .game{font-family:var(--cinzel);font-weight:500;font-size:13px;letter-spacing:.07em;color:#2f6b4f}
+.qhead .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.qhead .qtools{margin-top:6px}
+.qhead p + .qtools{margin-top:12px}
+@media (max-width:390px){.site-tt .brand .bname b{font-size:15.5px}.site-tt .brand .game{font-size:12px}}
