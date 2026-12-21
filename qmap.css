@@ -526,7 +526,7 @@ body.hosting .helpbtn{bottom:64px}
 
 /* Meet an ant (Chipper's idea): press and hold an ant; it stops, wiggles its legs while a ring fills, then its card opens */
 .qmap svg{-webkit-touch-callout:none}
-.qmap .holdring{fill:none;stroke:#e8b04a;stroke-dasharray:100;stroke-dashoffset:100;stroke-linecap:round;animation:holdfill 2s linear forwards;pointer-events:none;opacity:.9}
+.qmap .holdring{fill:none;stroke:#e8b04a;stroke-dasharray:100;stroke-dashoffset:100;stroke-linecap:round;animation:holdfill 4s linear forwards;pointer-events:none;opacity:.9}
 @keyframes holdfill{to{stroke-dashoffset:0}}
 .qmap .wiglegs{animation:antlegs .14s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
 @keyframes antlegs{from{transform:scaleY(1)}to{transform:scaleY(.55) skewX(16deg)}}
@@ -610,3 +610,25 @@ body.hosting .helpbtn{bottom:64px}
   .qsugg{left:0;right:0;top:auto;bottom:0;width:auto;max-height:46%;border-radius:20px 20px 0 0;border-bottom:0}
 }
 .qmap.connecting .nodes .reply{filter:grayscale(1);opacity:.35}
+
+/* enlightenment: a tiny star in the sky behind the map, and a soft gold flash */
+.qmap .zenstars,.qmap .zenburst{pointer-events:none}
+.qmap .zenstar{fill:#f2c45f;opacity:.75;animation:zentwinkle 6s ease-in-out infinite}
+.qmap .zenstar.born{animation:zenborn 2.4s ease-out, zentwinkle 6s ease-in-out 2.4s infinite}
+@keyframes zentwinkle{50%{opacity:.3}}
+@keyframes zenborn{0%{r:9px;opacity:0}30%{opacity:1}100%{r:1.8px;opacity:.75}}
+.qmap .zenburst{fill:#ffd76a;opacity:0;animation:zenburst 2.2s ease-out}
+@keyframes zenburst{0%{r:4px;opacity:.9}100%{r:26px;opacity:0}}
+
+/* The title area is one soft frosted card (Chipper, Dec 21): the intro line and the
+   toolbar links sit on it, so map labels and ants pass behind it, never through it.
+   Same look on phones, iPads and computers; the links may wrap to two rows. */
+.qhead{background:rgba(255,251,243,.86);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(29,78,92,.1);border-radius:16px;padding:10px 14px 8px;box-shadow:0 10px 28px -22px rgba(29,78,92,.6);box-sizing:border-box;width:max-content;max-width:min(560px,calc(100vw - 32px))}
+.qhead .qtools{margin-top:6px;max-width:100%}
+.qhead p{font-size:17px}
+.qhead .qtools button,.qhead .qtools .startbtn,.qhead .qtools .startbtn.netbtn{text-shadow:none}
+.qmap.listing .qhead,.qmap.searchopen .qhead{background:rgba(255,251,243,.96)}
+.qhint{background:rgba(255,251,243,.8);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:999px;padding:4px 12px}
+@media (max-width:700px){.qhead{left:10px;top:10px;padding:6px 12px 6px;max-width:calc(100vw - 20px)}.qhead .qtools{margin-top:0}}
+.qhead .qtools{justify-content:flex-start}
+@media (max-width:700px){.qhead{width:auto;right:10px}}
