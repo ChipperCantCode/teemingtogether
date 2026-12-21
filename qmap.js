@@ -387,8 +387,8 @@
   /* Copy an edited reply onto the one already on the map. True if anything changed. */
   function update(r) {
     var n = byId["r:" + r.id];
-    if (!n || (n.data.body === r.body && n.data.stance === r.stance)) return false;
-    n.data.body = r.body; n.data.stance = r.stance; n.data.edited_at = r.edited_at;
+    if (!n || (n.data.body === r.body && n.data.stance === r.stance && !!n.data.stance_on === !!r.stance_on)) return false;
+    n.data.body = r.body; n.data.stance = r.stance; n.data.edited_at = r.edited_at; n.data.stance_on = r.stance_on;
     restyle(n);
     return true;
   }
@@ -743,7 +743,21 @@
     var answers = children.filter(function (c) { return c.kind !== "question"; });
     var follows = children.filter(function (c) { return c.kind === "question"; });
 
-    var stanceOK = (isRoot && q.stance) || isAns;
+    var stanceOK = (isRoot && q.stance) || isAns || (n.kind === "fq" && !n.isFlip && !!r.stance_on);
+    if (n.kind === "fq" && !n.isFlip && !r.stance_on) {
+      // a follow-up that deserves its own agree / disagree / it depends
+      var sb = h("button", "stanceon", "\u2696 Make this an agree / disagree / it depends question"); sb.type = "button";
+      var sm = h("p", "msg", "");
+      sb.addEventListener("click", function () {
+        sb.disabled = true; sm.className = "msg"; sm.textContent = "Turning it on\u2026";
+        store.turnOnStance(r.id).then(function (ok) {
+          if (!ok) throw new Error("no");
+          r.stance_on = new Date().toISOString(); render();
+        }).catch(function () { sb.disabled = false; sm.className = "msg err"; sm.textContent = "Couldn\u2019t turn it on just now. Try again in a moment."; });
+      });
+      var sw = h("div", "stanceonbox"); sw.appendChild(sb); sw.appendChild(h("p", "stanceon-hint", "For questions worth taking a stand on. Once on, everyone can answer it that way.")); sw.appendChild(sm);
+      inner.appendChild(sw);
+    }
     if (stanceOK) {
       var c = { agree: 0, disagree: 0, depends: 0 }, tot = 0;
       answers.forEach(function (a) { if (c[a.stance] != null) { c[a.stance]++; tot++; } });

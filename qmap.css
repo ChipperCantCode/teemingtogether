@@ -437,3 +437,7 @@ body.hosting .helpbtn{bottom:64px}
 .qpanel .chip.flipchip{background:#f6d48a;color:#7a5414}
 .qpanel .flip-more{font-size:14.5px;color:#4b6168;line-height:1.45}
 .qmap g.flipnode .lbl.fq{font-size:18px;font-weight:600}
+
+.qpanel .stanceonbox{margin:4px 0 12px}
+.qpanel .stanceon{font:500 14px var(--font);color:var(--ink);background:#fff;border:1px dashed rgba(29,78,92,.35);border-radius:999px;padding:8px 14px;cursor:pointer}
+.qpanel .stanceon-hint{font-size:12.5px;color:#7a8b90;margin:5px 0 0}
