@@ -10,4 +10,4 @@ Replies are shared with everyone through a small Supabase table.
 - `qmap.js`, `qmap.css`: the moving map
 - `assets/`: shared page styles and the menu script
 
-Live (once GitHub Pages is on): https://chippercantcode.github.io/teemingtogether/
+Live: https://teemingtogether.com/ (the old chippercantcode.github.io/teemingtogether/ link redirects there)
