@@ -14,15 +14,17 @@
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Help");
   var close = h("button", "helpclose", "×"); close.type = "button"; close.setAttribute("aria-label", "Close");
   var title = h("h3", null, "Something not working?");
-  var lede = h("p", null, "Tell us what happened or what you need. It goes straight to the people who look after this page.");
+  var lede = h("p", null, "Tell us what happened or what you need. Your note is posted as a public issue on GitHub so it doesn\u2019t get lost. Your name and contact stay private unless you tick the box.");
   var form = h("form");
   var body = h("textarea"); body.required = true; body.maxLength = 4000; body.rows = 4;
   body.placeholder = "What happened? What were you trying to do?";
   var name = h("input"); name.maxLength = 80; name.placeholder = "Your name (optional)";
   var contact = h("input"); contact.maxLength = 200; contact.placeholder = "Email or phone, for a reply (optional)";
+  var pubLbl = h("label", "helppublic"), pub = h("input"); pub.type = "checkbox";
+  pubLbl.append(pub, document.createTextNode(" Show my name and contact on the public issue (anyone online can see it)"));
   var send = h("button", "helpsend", "Send"); send.type = "submit";
   var msg = h("p", "helpmsg");
-  form.append(body, name, contact, send, msg);
+  form.append(body, name, contact, pubLbl, send, msg);
   box.append(close, title, lede, form);
 
   function open() {
@@ -46,12 +48,12 @@
       headers: { apikey: db.anonKey, "Content-Type": "application/json", Prefer: "return=minimal" },
       body: JSON.stringify({
         room: db.room || "", body: text,
-        name: name.value.trim() || null, contact: contact.value.trim() || null,
+        name: name.value.trim() || null, contact: contact.value.trim() || null, share_public: pub.checked,
         page: location.href.slice(0, 500), device: navigator.userAgent.slice(0, 500)
       })
     }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
-      body.value = ""; contact.value = "";
+      body.value = ""; contact.value = ""; pub.checked = false;
       msg.textContent = "Thanks! We got it.";
       setTimeout(function () { if (msg.textContent === "Thanks! We got it.") { msg.textContent = ""; shut(); } }, 2500);
     }).catch(function () {
