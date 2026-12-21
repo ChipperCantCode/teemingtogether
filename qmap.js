@@ -834,8 +834,9 @@
         text.placeholder = i ? "Your question\u2026" : stanceOK ? "Say why\u2026" : "Your answer\u2026";
         btn.textContent = i ? "Add your question" : "Add your answer";
       });
-      modes.appendChild(b);
     });
+    // follow-up first: people tend to answer anyway, so the question option gets the front seat
+    modes.appendChild(mQ); modes.appendChild(mA);
     form.appendChild(modes);
     var sb = [];
     Object.keys(STANCE).forEach(function (k) {
