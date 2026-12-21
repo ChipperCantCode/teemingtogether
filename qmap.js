@@ -1291,7 +1291,10 @@
   function origin(r) {
     var box = h("div", "origin"), b = h("button", "more", "details"), d = h("p", "origin-text");
     b.type = "button"; b.setAttribute("aria-expanded", "false");
-    d.textContent = "Paraphrased from " + r.name + "\u2019s " + (r.source === "chat" ? "message in the chat on " + CALL : "words on " + CALL + (r.source_at ? ", at " + r.source_at : "")) + ".";
+    var where = r.origin || CALL;
+    d.textContent = /call/.test(where)
+      ? "Paraphrased from " + r.name + "\u2019s " + (r.source === "chat" ? "message in the chat on " + where : "words on " + where + (r.source_at ? ", at " + r.source_at : "")) + "."
+      : "Inspired by " + where + ", chosen and added by " + r.name + ".";
     d.hidden = true;
     b.addEventListener("click", function () { d.hidden = !d.hidden; b.setAttribute("aria-expanded", String(!d.hidden)); });
     box.appendChild(b); box.appendChild(d);
@@ -1304,8 +1307,8 @@
   pill.type = "button"; pill.hidden = true;
   (document.querySelector(".qtools") || host).appendChild(pill);
   function showPill(Nm, ds) {
-    pill.innerHTML = "\u2726 <span class=\"long\">From the call</span><span class=\"short\">The call</span> (" + ds.length + ")";
-    pill.setAttribute("aria-label", Nm + ", you have " + ds.length + " thoughts from the call you can add");
+    pill.innerHTML = "\u2726 <span class=\"long\">Ideas for you</span><span class=\"short\">Ideas</span> (" + ds.length + ")";
+    pill.setAttribute("aria-label", Nm + ", you have " + ds.length + " ideas you can add");
     pill.hidden = false;
     pill.onclick = function () {
       pendingOpen = { Nm: Nm, ds: ds };
@@ -1328,7 +1331,7 @@
       box.textContent = ""; box.hidden = false; box.dataset.for = nm;
       var head = h("p", "call-head");
       head.appendChild(h("b", null, "Hi " + Nm + "! "));
-      head.appendChild(document.createTextNode("You shared " + (ds.length === 1 ? "a thought" : ds.length + " thoughts") + " on " + CALL + ". Want to add them to the map?"));
+      head.appendChild(document.createTextNode("We gathered " + (ds.length === 1 ? "an idea" : ds.length + " ideas") + " from things you\u2019ve shared. Want to add any to the map?"));
       box.appendChild(head);
       var row = h("div", "edit-btns"), show = h("button", "btn", "Show me"), no = h("button", "btn ghost", "Not now");
       show.type = no.type = "button";
@@ -1337,11 +1340,25 @@
       show.addEventListener("click", function () { box.dataset.for = nm + ":open"; draftList(Nm, ds, box); });
     });
   }
+  // a menu of every statement on the map, grouped by branch, plus the big questions at the center
+  function placePicker(cur) {
+    var sel = h("select", "draft-place");
+    var c = h("option", null, "Big questions (center)"); c.value = "center"; sel.appendChild(c);
+    Q.branches.forEach(function (b) {
+      var g = h("optgroup"); g.label = b.title;
+      b.questions.forEach(function (q) { var o = h("option", null, q.short || q.text); o.value = q.id; g.appendChild(o); });
+      sel.appendChild(g);
+    });
+    sel.value = QTEXT[cur] || cur === "center" ? cur : "center";
+    return sel;
+  }
   function draftList(Nm, ds, box) {
     box.textContent = "";
-    box.appendChild(h("p", "call-head", "Tick the ones you\u2019d like on the map. You can edit the wording first. Each is paraphrased from your words."));
-    var items = [];
+    box.appendChild(h("p", "call-head", "Tick the ones you\u2019d like on the map. You can edit the wording and choose where each one goes. Nothing is posted until you tap Add."));
+    var items = [], lastOrigin = null;
     ds.forEach(function (d) {
+      var og = d.origin || CALL;
+      if (og !== lastOrigin) { box.appendChild(h("p", "draft-group", "From " + og)); lastOrigin = og; }
       var q = QTEXT[d.question_id] || { text: d.question_id, short: d.question_id };
       var li = h("div", "draft"), top = h("label", "draft-top"), cb = h("input");
       cb.type = "checkbox"; cb.checked = true;
@@ -1352,6 +1369,10 @@
       li.appendChild(top);
       var ta = h("textarea"); ta.value = d.body; ta.maxLength = 2000; ta.rows = 2;
       li.appendChild(ta);
+      // where on the map it goes (defaults to where we guessed it fits)
+      var wl = h("label", "draft-where"); wl.appendChild(h("span", null, "Goes on: "));
+      var where = placePicker(d.question_id); wl.appendChild(where); li.appendChild(wl);
+      where.addEventListener("change", function () { var q2 = QTEXT[where.value]; lab.textContent = (d.kind === "question" ? "Follow-up on: " : "On: ") + (q2 ? q2.text : "Big questions (center)"); });
       if (d.original) {
         var said = h("button", "more", "what you said"), orig = h("blockquote", "said");
         said.type = "button"; said.setAttribute("aria-expanded", "false");
@@ -1361,7 +1382,7 @@
         li.appendChild(said); li.appendChild(orig);
       }
       cb.addEventListener("change", function () { li.classList.toggle("off", !cb.checked); });
-      var it = { d: d, cb: cb, ta: ta, li: li };
+      var it = { d: d, cb: cb, ta: ta, li: li, where: where };
       var hide = h("button", "more not-map", "Not for the map"); hide.type = "button";
       hide.addEventListener("click", function () { dismiss([it]); });
       li.appendChild(hide);
@@ -1392,9 +1413,9 @@
       pick.forEach(function (it) {
         chain = chain.then(function () {
           return store.add({
-            question_id: it.d.question_id, parent_id: null, kind: it.d.kind, name: Nm,
-            stance: it.d.kind === "answer" ? it.d.stance : null, body: it.ta.value,
-            draft_id: it.d.id, source: it.d.source, source_at: it.d.source_at
+            question_id: it.where.value, parent_id: null, kind: it.where.value === "center" ? "question" : it.d.kind, name: Nm,
+            stance: it.d.kind === "answer" && it.where.value !== "center" && (QTEXT[it.where.value] || {}).stance ? it.d.stance : null, body: it.ta.value,
+            draft_id: it.d.id, source: it.d.source, source_at: it.d.source_at, origin: it.d.origin
           }).then(function (row) { added.push(row); }, function () {});
         });
       });

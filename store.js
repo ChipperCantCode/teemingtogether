@@ -25,7 +25,7 @@ window.QStore = (function () {
   var db = window.QMAP_DB;
   var shared = !!(db.url && db.anonKey);
   var LS = "qmap:" + db.room, KEYS = "qmap:keys:" + db.room;
-  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at,source,source_at,geometry,flip,stance_on";
+  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at,source,source_at,geometry,flip,stance_on,origin";
 
   function local() {
     try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { return []; }
@@ -80,7 +80,7 @@ window.QStore = (function () {
       };
       if (r.geometry) row.geometry = r.geometry;
       if (r.flip) row.flip = r.flip;
-      if (r.draft_id) { row.draft_id = r.draft_id; row.source = r.source || "call"; row.source_at = r.source_at || null; }
+      if (r.draft_id) { row.draft_id = r.draft_id; row.source = r.source || "call"; row.source_at = r.source_at || null; row.origin = r.origin || null; }
       if (!shared) {
         row.id = "local-" + Date.now();
         row.created_at = new Date().toISOString();
