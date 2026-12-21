@@ -170,7 +170,11 @@
       e.p.setAttribute("stroke-width", (e.w0 * (1 + 1.3 * k)).toFixed(2));
       e.p.setAttribute("opacity", (.42 + .38 * k).toFixed(2));
       var want = (e.extra || 0), goal = Math.min(e.b.kind === "fq" ? 2 : 5, Math.ceil(c / 2));
-      for (; want < goal; want++) addBead(e, Math.random(), want % 2 === 0);
+      for (; want < goal; want++) {
+        var nb2 = addBead(e, Math.random(), want % 2 === 0);
+        // every third newcomer is one of the motley crew: walks a bit, forgets why, turns back
+        if (nb2.ant && want % 3 === 2) { nb2.dither = .05 + Math.random() * .06; nb2.ph = Math.random() * 6.28; nb2.dsp = .0009 + Math.random() * .0008; }
+      }
       e.extra = Math.max(want, e.extra || 0);
     });
     nodes.forEach(function (n) { if (n.kind === "q" || n.kind === "fq") mood(n); });
@@ -414,12 +418,17 @@
       ed.beads.forEach(function (bd) {
         var s = reduce ? bd.off : (t * bd.sp + bd.off) % 1;
         if (bd.back) s = 1 - s;
+        var dirFlip = false;
+        if (bd.dither) {
+          s = .2 + (bd.off % .6) + Math.sin(t * bd.dsp + bd.ph) * bd.dither;
+          dirFlip = Math.cos(t * bd.dsp + bd.ph) < 0;
+        }
         var u = 1 - s;
         var x = u * u * a.x + 2 * u * s * q.cx + s * s * b.x, y = u * u * a.y + 2 * u * s * q.cy + s * s * b.y;
         var fade = Math.min(1, Math.sin(s * Math.PI) * 3);
         if (bd.ant) {
           var tx = 2 * u * (q.cx - a.x) + 2 * s * (b.x - q.cx), ty = 2 * u * (q.cy - a.y) + 2 * s * (b.y - q.cy);
-          var ang = Math.atan2(ty, tx) * 180 / Math.PI + (bd.back ? 180 : 0);
+          var ang = Math.atan2(ty, tx) * 180 / Math.PI + ((bd.dither ? dirFlip : bd.back) ? 180 : 0);
           // a little side-to-side wiggle as they walk
           var wig = reduce ? 0 : Math.sin(t * .02 + bd.off * 40) * 6;
           bd.c.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + (ang + wig).toFixed(1) + ") scale(" + bd.sc + ")");
