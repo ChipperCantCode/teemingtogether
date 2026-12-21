@@ -83,7 +83,7 @@ window.QNet = (function () {
   function draw() {
     svg.textContent = ""; items = [];
     var tall = innerWidth < 760;
-    var W = tall ? 400 : 1000, H = tall ? 1080 : 560;
+    var W = tall ? 400 : 1000, H = tall ? 1190 : 640;
     box.classList.toggle("tallv", tall);
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     var gLines = el("g", { "class": "lines" }), gNodes = el("g");
@@ -92,8 +92,8 @@ window.QNet = (function () {
     function col(i, n, band) {
       if (!tall) { var xs = [110, 400, 690, 900]; return { x: xs[band], y: 60 + (H - 120) * (n === 1 ? .5 : i / (n - 1)) }; }
       if (band === 0) return { x: 72 + 128 * i, y: 82 };
-      if (band === 1) return { x: 200, y: 245 + i * 72 };
-      return { x: 70, y: 790 + i * 64 };
+      if (band === 1) return { x: 200, y: 245 + i * 86 };
+      return { x: 70, y: 890 + i * 64 };
     }
     var A = ASSUME.map(function (d, i) { return mk("as", i, d, col(i, 3, 0)); });
     var S = SEVER.map(function (d, i) { return mk("sv", i, d, col(i, 7, 1)); });
@@ -102,7 +102,7 @@ window.QNet = (function () {
     A.forEach(function (a) { S.forEach(function (s) { gLines.appendChild(curve(a.p, s.p, "l1")); }); });
     S.forEach(function (s) { P.forEach(function (p) { gLines.appendChild(curve(s.p, p.p, "l2")); }); });
     // band labels
-    var labels = tall ? [["Beliefs", 26], ["Severances", 190], ["Patterns they grow", 735]] : [["Beliefs", 110], ["Severances", 400], ["Patterns they grow", 690]];
+    var labels = tall ? [["Beliefs", 26], ["Severances", 190], ["Patterns they grow", 835]] : [["Beliefs", 110], ["Severances", 400], ["Patterns they grow", 690]];
     labels.forEach(function (l) {
       var t = el("text", tall ? { x: 12, y: l[1], "class": "band" } : { x: l[1], y: 22, "class": "band", "text-anchor": "middle" });
       t.textContent = l[0]; svg.appendChild(t);
@@ -115,6 +115,8 @@ window.QNet = (function () {
       var g = el("g", { "class": "nn " + kind, tabindex: "0", role: "button", transform: "translate(" + p.x + " " + p.y + ")" });
       it.g = g;
       if (kind === "sv") {
+        // a generous invisible tap area, so the gap in the middle is tappable too
+        g.appendChild(el("rect", { x: -80, y: -34, width: 160, height: 66, fill: "transparent" }));
         // a severed pair: two halves with a gap that closes when restored
         it.l = el("line", { "class": "half", x1: -26, y1: 0, x2: -6, y2: 0 });
         it.r = el("line", { "class": "half", x1: 6, y1: 0, x2: 26, y2: 0 });
@@ -145,6 +147,15 @@ window.QNet = (function () {
     setTimeout(function () { paint(it); }, 260);
     setTimeout(function () { it.g.classList.remove("turning"); }, 560);
   }
+  function wrap(text, max) {
+    var words = text.split(" "), lines = [""];
+    words.forEach(function (w) {
+      var cur = lines[lines.length - 1];
+      if (cur && (cur + " " + w).length > max && lines.length < 2) lines.push(w);
+      else lines[lines.length - 1] = cur ? cur + " " + w : w;
+    });
+    return lines;
+  }
   function paint(it) {
     var on = !!state[it.key], d = it.d;
     it.g.classList.toggle("on", on);
@@ -152,7 +163,13 @@ window.QNet = (function () {
     else if (it.kind === "pe") it.t.textContent = on ? d.b : d.a;
     else {
       it.t.textContent = d.x + " \u00b7 " + d.y;
-      it.t2.textContent = on ? "relationship restored" : d.s;
+      // restored: show Tamsin's living inquiry for this relationship, on two lines
+      it.t2.textContent = "";
+      it.t2.classList.toggle("inq", on);
+      if (!on) it.t2.textContent = d.s;
+      else wrap(d.ask, 36).forEach(function (line, i) {
+        var ts = el("tspan", { x: 0, dy: i ? "1.25em" : "0" }); ts.textContent = line; it.t2.appendChild(ts);
+      });
       it.l.setAttribute("x2", on ? 0 : -6); it.r.setAttribute("x1", on ? 0 : 6);
     }
   }
@@ -174,8 +191,9 @@ window.QNet = (function () {
       var fc = flipCount()[d.id] || 0;
       if (fc) info.appendChild(h("p", "class", "The class has flipped " + fc + (fc === 1 ? " statement" : " statements") + " that lean on " + d.a + "."));
     } else if (it.kind === "sv") {
-      info.appendChild(h("b", null, (on ? "Restoring " : "Severed: ") + d.x.toLowerCase() + " from " + d.y));
-      info.appendChild(h("p", null, on ? "What becomes possible when this relationship is restored?" : d.s + "."));
+      info.appendChild(h("b", null, (on ? "Restoring " : "Severed: ") + d.x.toLowerCase() + " and " + d.y));
+      info.appendChild(h("p", null, on ? "No longer: " + d.s.charAt(0).toLowerCase() + d.s.slice(1) + "." : d.s + "."));
+      info.appendChild(h("p", "class", "Living inquiry"));
       info.appendChild(h("p", "ask", d.ask));
     } else {
       info.appendChild(h("b", null, on ? d.a + " \u2192 " + d.b : d.a));

@@ -1535,6 +1535,10 @@
 
   var startBtn = h("button", "startbtn", "\u2726 Start here"); startBtn.type = "button";
   var qhead = document.querySelector(".qhead"); if (qhead) qhead.appendChild(startBtn);
+  // Tamsin's experiment 2, right on the main screen
+  var netBtn = h("button", "startbtn netbtn", "\u21c4 Flip the network"); netBtn.type = "button";
+  netBtn.addEventListener("click", function () { openNet(); });
+  if (qhead) qhead.appendChild(netBtn);
   var chooser = h("div", "qstart"); chooser.hidden = true; host.appendChild(chooser);
   var pbar = h("div", "qpath"); pbar.hidden = true; host.appendChild(pbar);
 
