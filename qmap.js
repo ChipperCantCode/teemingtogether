@@ -1231,7 +1231,8 @@
     var bigs = kids.center || [];
     inner.appendChild(h("span", "sub-eyebrow", "Big questions"));
     inner.appendChild(h("p", "note big-help", "Got a question big enough to be its own branch? Ask it here and it grows right off the center of the map."));
-    inner.appendChild(replyForm(center, center, false));
+    var crf = replyForm(center, center, false);
+    inner.appendChild(crf.callBox); inner.appendChild(crf);   // the idea inbox opens here too
     if (bigs.length) inner.appendChild(tendrils(bigs.map(function (r) { return { label: r.body, node: byId["r:" + r.id], count: countAll("r:" + r.id) }; })));
     inner.appendChild(h("p", "credit", CREDIT));
   }
@@ -1425,7 +1426,9 @@
     pill.hidden = false;
     pill.onclick = function () {
       pendingOpen = { Nm: Nm, ds: ds };
-      var n = byId["q:" + ds[0].question_id];
+      // the first idea whose place is on the map (an idea for the center has question_id "center")
+      var n = null;
+      ds.some(function (d) { n = d.question_id === "center" ? center : byId["q:" + d.question_id] || null; return !!n; });
       if (n) { select(n); focusOn(n); }
     };
   }
