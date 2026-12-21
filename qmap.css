@@ -35,7 +35,7 @@
 .qhead .eyebrow{margin:0 0 8px;font:500 11.5px var(--mono);letter-spacing:.22em;color:var(--accent2)}
 .qhead h1{font-family:var(--cinzel);font-weight:500;letter-spacing:.05em;color:var(--ink);font-size:clamp(24px,2.8vw,34px);margin:0 0 8px;line-height:1.15}
 .qhead p{font-family:var(--qserif);font-style:italic;font-size:20px;color:#55707a;margin:0;line-height:1.35}
-.qhint{position:absolute;left:24px;bottom:14px;font:12px var(--mono);letter-spacing:.04em;color:rgba(29,78,92,.55);z-index:2;pointer-events:none}
+.qhint{position:absolute;left:150px;bottom:14px;font:12px var(--mono);letter-spacing:.04em;color:rgba(29,78,92,.55);z-index:2;pointer-events:none}
 .qtools{position:absolute;right:22px;bottom:12px;display:flex;gap:8px;z-index:3}
 .qtools button{font:500 13px var(--font);background:rgba(255,255,255,.75);backdrop-filter:blur(6px);color:var(--ink);border:1px solid rgba(29,78,92,.18);border-radius:999px;padding:7px 15px;cursor:pointer}
 .qtools button:hover{background:#fff}
@@ -169,3 +169,4 @@
 .helpclose{position:absolute;right:10px;top:8px;background:none;border:0;font-size:24px;line-height:1;color:var(--muted);cursor:pointer}
 .helpmsg{min-height:1em;margin:8px 0 0!important;font-size:14px}
 @media (max-width:760px){body:has(.qmap.panel-open) .helpbtn{display:none}}
+@media (min-width:761px){.helpbtn{width:auto;padding:0 16px 0 12px;font-size:15px;border-radius:999px;background:#fff}.helpbtn::after{content:" Help";font-weight:500;font-size:14px}}
