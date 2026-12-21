@@ -7,17 +7,17 @@
 
   var btn = h("button", "helpbtn", "?");
   btn.type = "button";
-  btn.setAttribute("aria-label", "Report a problem or ask for help");
-  btn.title = "Report a problem or ask for help";
+  btn.setAttribute("aria-label", "Ideas, bugs or questions");
+  btn.title = "Ideas, bugs or questions";
 
   var box = h("div", "helpbox"); box.hidden = true;
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Help");
   var close = h("button", "helpclose", "×"); close.type = "button"; close.setAttribute("aria-label", "Close");
-  var title = h("h3", null, "Something not working?");
-  var lede = h("p", null, "Tell us what happened or what you need. Your note is posted as a public issue on GitHub so it doesn\u2019t get lost. Your name and contact stay private unless you tick the box.");
+  var title = h("h3", null, "Ideas, bugs, questions?");
+  var lede = h("p", null, "Got an idea for the map, spotted something broken, or stuck? Tell us. Feature ideas are very welcome. Your note is posted as a public issue on GitHub so it doesn\u2019t get lost. Your name and contact stay private unless you tick the box.");
   var form = h("form");
   var body = h("textarea"); body.required = true; body.maxLength = 4000; body.rows = 4;
-  body.placeholder = "What happened? What were you trying to do?";
+  body.placeholder = "Your idea, or what happened and what you were trying to do";
   var name = h("input"); name.maxLength = 80; name.placeholder = "Your name (optional)";
   var contact = h("input"); contact.maxLength = 200; contact.placeholder = "Email or phone, for a reply (optional)";
   var pubLbl = h("label", "helppublic"), pub = h("input"); pub.type = "checkbox";
