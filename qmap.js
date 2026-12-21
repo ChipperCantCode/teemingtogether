@@ -728,7 +728,7 @@
     var rf = replyForm(n, root, stanceOK);
     inner.appendChild(rf.callBox);
     inner.appendChild(rf);
-    if (isRoot) { var fs = flipSection(n); if (fs) inner.appendChild(fs); }
+    if (isRoot) { var hb = hostBox(n); if (hb) inner.appendChild(hb); var fs = flipSection(n); if (fs) inner.appendChild(fs); }
     var tr = trailsFor(n); if (tr) inner.appendChild(tr);
 
     if (follows.length) {
@@ -1437,6 +1437,139 @@
   addEventListener("resize", size);
   size();
   requestAnimationFrame(frame);
+  /* ---------- host mode ----------
+     Tamsin opens the game with ?host and types her passphrase. The page never
+     holds the passphrase in its code: it only sends what she types to the
+     database, which compares it with a stored hash. As host she can put a
+     spotlight on any statement ("we're flipping this one now"), which every
+     open copy of the game shows within a few seconds, and see a report of the
+     class's flips. */
+  var HOSTKEY = "qmap:host", hostPass = sessionStorage.getItem(HOSTKEY) || "";
+  var spot = null, spotBar = h("div", "qspot"); spotBar.hidden = true; host.appendChild(spotBar);
+  function spotNode() { return spot && spot.spotlight && byId[spot.spotlight]; }
+  function drawSpot() {
+    nodes.forEach(function (n) { if (n.g) n.g.classList.remove("spot"); });
+    var n = spotNode(), seen = localStorage.getItem("qmap:spotseen");
+    var fresh = n && spot.spotlight_at && (Date.now() - Date.parse(spot.spotlight_at) < 6 * 3600e3);
+    if (!fresh) { spotBar.hidden = true; return; }
+    n.g.classList.add("spot");
+    if (seen === spot.spotlight_at && !hostPass) { spotBar.hidden = true; return; }
+    spotBar.textContent = "";
+    spotBar.appendChild(h("span", "eyebrow", hostPass ? "Your spotlight" : "\u2726 Tamsin\u2019s spotlight"));
+    spotBar.appendChild(h("b", null, n.data.text || ""));
+    if (spot.spotlight_note) spotBar.appendChild(h("span", "note", spot.spotlight_note));
+    var go = h("button", "btn", "Go there"); go.type = "button";
+    go.addEventListener("click", function () {
+      select(n, true);
+      setTimeout(function () { var b = inner.querySelector(".flipbox .flipbtn"); var body = inner.querySelector(".flip-body"); if (b && body && body.hidden) b.click(); }, 350);
+    });
+    var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Hide");
+    x.addEventListener("click", function () { localStorage.setItem("qmap:spotseen", spot.spotlight_at); spotBar.hidden = true; });
+    spotBar.appendChild(go); if (!hostPass) spotBar.appendChild(x);
+    spotBar.hidden = false;
+  }
+  function pollSpot() { return store.hostState().then(function (s) { var was = spot && spot.spotlight_at; spot = s; if (!s || s.spotlight_at !== was) drawSpot(); }); }
+
+  // the host's own controls
+  var hostBar = h("div", "qhostbar"); hostBar.hidden = true; host.appendChild(hostBar);
+  function drawHostBar() {
+    document.body.classList.toggle("hosting", !!hostPass);
+    hostBar.hidden = !hostPass; if (!hostPass) return;
+    hostBar.textContent = "";
+    hostBar.appendChild(h("b", null, "Host mode"));
+    var rep = h("button", null, "Class flips"); rep.type = "button"; rep.addEventListener("click", flipReport);
+    var clr = h("button", null, "Clear spotlight"); clr.type = "button";
+    clr.disabled = !spotNode();
+    clr.addEventListener("click", function () { store.hostSpotlight(hostPass, "", "").then(function () { return pollSpot(); }).then(drawHostBar); });
+    var pw = h("button", null, "Change passphrase"); pw.type = "button"; pw.addEventListener("click", changePass);
+    var out = h("button", null, "Leave host mode"); out.type = "button";
+    out.addEventListener("click", function () { hostPass = ""; sessionStorage.removeItem(HOSTKEY); drawHostBar(); drawSpot(); if (selected) render(); });
+    [rep, clr, pw, out].forEach(function (b) { hostBar.appendChild(b); });
+  }
+  function modal(title) {
+    var m = h("div", "qhostm"), card = h("div", "card");
+    var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Close");
+    x.addEventListener("click", function () { m.remove(); });
+    m.addEventListener("click", function (e) { if (e.target === m) m.remove(); });
+    card.appendChild(x); card.appendChild(h("h3", null, title)); m.appendChild(card); host.appendChild(m);
+    return card;
+  }
+  function hostLogin() {
+    var card = modal("Host mode");
+    card.appendChild(h("p", null, "For Tamsin and helpers. With it you can spotlight a statement for the whole class and see everyone\u2019s flips."));
+    var f = h("form"), inp = h("input"); inp.type = "password"; inp.placeholder = "Passphrase"; inp.autocomplete = "current-password";
+    var go = h("button", "btn", "Open host mode"); go.type = "submit"; var msg = h("p", "msg", "");
+    f.appendChild(inp); f.appendChild(go); f.appendChild(msg); card.appendChild(f);
+    setTimeout(function () { inp.focus(); }, 50);
+    f.addEventListener("submit", function (e) {
+      e.preventDefault(); go.disabled = true; msg.className = "msg"; msg.textContent = "Checking\u2026";
+      store.hostLogin(inp.value).then(function (ok) {
+        go.disabled = false;
+        if (!ok) { msg.className = "msg err"; msg.textContent = "That passphrase didn\u2019t match."; return; }
+        hostPass = inp.value; sessionStorage.setItem(HOSTKEY, hostPass);
+        card.parentNode.remove(); drawHostBar(); drawSpot(); if (selected) render();
+      }, function () { go.disabled = false; msg.className = "msg err"; msg.textContent = "Couldn\u2019t reach the game\u2019s database."; });
+    });
+  }
+  function changePass() {
+    var card = modal("Change passphrase");
+    var f = h("form"), a = h("input"), b = h("input"); a.type = b.type = "password";
+    a.placeholder = "Current passphrase"; b.placeholder = "New passphrase (8+ characters)";
+    var go = h("button", "btn", "Change it"); go.type = "submit"; var msg = h("p", "msg", "");
+    [a, b, go, msg].forEach(function (x) { f.appendChild(x); }); card.appendChild(f);
+    f.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (b.value.length < 8) { msg.className = "msg err"; msg.textContent = "Use at least 8 characters."; return; }
+      store.hostChangePass(a.value, b.value).then(function (ok) {
+        if (!ok) { msg.className = "msg err"; msg.textContent = "The current passphrase didn\u2019t match."; return; }
+        hostPass = b.value; sessionStorage.setItem(HOSTKEY, hostPass);
+        msg.className = "msg ok"; msg.textContent = "Changed. Share the new one only with helpers.";
+      });
+    });
+  }
+  function flipReport() {
+    var card = modal("How the class is flipping");
+    var rows = nodes.filter(function (n) { return n.kind === "q" && n.data.lens; })
+      .map(function (n) { return { n: n, f: FLIPS[n.id] || [] }; })
+      .sort(function (a, b) { return b.f.length - a.f.length; });
+    var total = rows.reduce(function (s, r) { return s + r.f.length; }, 0);
+    card.appendChild(h("p", null, total + " flip" + (total === 1 ? "" : "s") + " so far. Tap a statement to spotlight it for everyone."));
+    var ul = h("ul", "hostlist");
+    rows.forEach(function (r) {
+      var li = h("li"), b = h("button"); b.type = "button";
+      b.appendChild(h("span", "ct", String(r.f.length)));
+      b.appendChild(h("span", null, r.n.data.text));
+      b.addEventListener("click", function () { card.parentNode.remove(); select(r.n, true); });
+      li.appendChild(b);
+      r.f.slice(-3).forEach(function (x) { li.appendChild(h("q", null, (x.name ? x.name + ": " : "") + x.body)); });
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+  }
+  // spotlight control inside a statement's panel
+  function hostBox(n) {
+    if (!hostPass || n.kind !== "q") return null;
+    var box = h("div", "hostbox"), on = spot && spot.spotlight === n.id && spotNode();
+    box.appendChild(h("span", "sub-eyebrow", "Host"));
+    var note = h("input"); note.maxLength = 280; note.placeholder = "Optional note for the class, e.g. \u201cFlip this one with me\u201d";
+    if (on && spot.spotlight_note) note.value = spot.spotlight_note;
+    var go = h("button", "btn", on ? "\u2726 Update spotlight" : "\u2726 Spotlight this for the class"); go.type = "button";
+    var msg = h("p", "msg", on ? "This is spotlighted for everyone right now." : "Everyone with the game open sees a banner within about 20 seconds.");
+    go.addEventListener("click", function () {
+      go.disabled = true;
+      store.hostSpotlight(hostPass, n.id, note.value.trim()).then(function (ok) {
+        go.disabled = false;
+        if (!ok) { msg.className = "msg err"; msg.textContent = "Host mode expired. Open it again with ?host."; return; }
+        return pollSpot().then(function () { drawHostBar(); msg.className = "msg ok"; msg.textContent = "Spotlighted for everyone."; go.textContent = "\u2726 Update spotlight"; });
+      });
+    });
+    box.appendChild(note); box.appendChild(go); box.appendChild(msg);
+    return box;
+  }
+  if (hostPass) store.hostLogin(hostPass).then(function (ok) { if (!ok) { hostPass = ""; sessionStorage.removeItem(HOSTKEY); } drawHostBar(); drawSpot(); });
+  if (/[?&]host\b/.test(location.search) && !hostPass) setTimeout(hostLogin, 600);
+  if (store.shared) setInterval(function () { if (!document.hidden) pollSpot(); }, 15000);
+
   function openFromHash() {
     var m = location.hash.match(/^#(q|b|r)=([\w-]+)/);
     if (m && byId[m[1] + ":" + m[2]]) select(byId[m[1] + ":" + m[2]], true);
@@ -1446,6 +1579,7 @@
   store.list().then(function (rs) { ingest(rs, false); return store.links().then(ingestLinks, function () {}); })
     .catch(function () { modeEl.textContent = "Couldn\u2019t load replies right now"; })
     .then(openFromHash)
+    .then(pollSpot)
     .then(function () {
       if (tour) drawBar();
       else if (!location.hash && !localStorage.getItem("qmap:started")) showChooser();

@@ -51,6 +51,10 @@ window.QStore = (function () {
   function headers() {
     return { apikey: db.anonKey, "Content-Type": "application/json" };
   }
+  function rpc(name, body) {
+    return fetch(db.url + "/rest/v1/rpc/" + name, { method: "POST", headers: headers(), body: JSON.stringify(body) })
+      .then(function (res) { if (!res.ok) throw new Error(name + " " + res.status); return res.json(); });
+  }
 
   return {
     shared: shared,
@@ -143,6 +147,20 @@ window.QStore = (function () {
         method: "POST", headers: headers(),
         body: JSON.stringify({ p_room: db.room, p_name: String(name || "").trim(), p_ids: ids })
       }).then(function (res) { if (!res.ok) throw new Error("Couldn\u2019t hide that (" + res.status + ")"); return res.json(); });
+    },
+    /* Host mode. The passphrase is only ever checked inside the database. */
+    hostState: function () {
+      if (!shared) return Promise.resolve(null);
+      return rpc("host_state", { p_room: db.room }).then(function (d) { return Array.isArray(d) ? d[0] || null : null; }, function () { return null; });
+    },
+    hostLogin: function (pass) {
+      return rpc("host_login", { p_room: db.room, p_pass: String(pass || "") }).then(function (ok) { return ok === true; });
+    },
+    hostSpotlight: function (pass, node, note) {
+      return rpc("host_spotlight", { p_room: db.room, p_pass: pass, p_node: node || "", p_note: note || "" }).then(function (ok) { return ok === true; });
+    },
+    hostChangePass: function (oldPass, newPass) {
+      return rpc("host_change_pass", { p_room: db.room, p_old: oldPass, p_new: newPass }).then(function (ok) { return ok === true; });
     },
     /* Can this browser edit reply `id`? */
     canEdit: function (id) {
