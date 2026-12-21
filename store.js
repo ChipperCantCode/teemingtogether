@@ -6,10 +6,16 @@
    To share replies with the whole class, fill in QMAP_DB below with a
    Supabase project's URL and its public "anon" key. The key is meant to be
    public; the database's row rules decide what it can do (read and add
-   replies only, never edit or delete). */
+   replies, never delete).
+
+   Editing: each new reply gets a secret edit key that stays in the poster's
+   browser. The database keeps only a SHA-256 fingerprint of it, and its
+   edit_response function changes a reply only when the key matches. So people
+   can fix their own replies from the browser they posted from, and nobody
+   else's. */
 window.QMAP_DB = {
   url: "https://vpjgziycakdhbsmyetky.supabase.co",
-  anonKey: "sb_publishable_-pwZ4GS6cjD24aTWdKGP4Q_BrDCRzqp", // public by design; row rules allow read + add only
+  anonKey: "sb_publishable_-pwZ4GS6cjD24aTWdKGP4Q_BrDCRzqp", // public by design; row rules allow read + add, edits need the reply's key
   table: "responses",
   room: "teeming-2026-12-20" // groups replies, so the map can be reused for other calls
 };
@@ -18,10 +24,29 @@ window.QStore = (function () {
   "use strict";
   var db = window.QMAP_DB;
   var shared = !!(db.url && db.anonKey);
-  var LS = "qmap:" + db.room;
+  var LS = "qmap:" + db.room, KEYS = "qmap:keys:" + db.room;
+  var COLS = "id,question_id,parent_id,kind,name,stance,body,created_at,edited_at";
 
   function local() {
     try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch (e) { return []; }
+  }
+  function keys() {
+    try { return JSON.parse(localStorage.getItem(KEYS) || "{}"); } catch (e) { return {}; }
+  }
+  function saveKey(id, key) {
+    var k = keys(); k[id] = key;
+    try { localStorage.setItem(KEYS, JSON.stringify(k)); } catch (e) {}
+  }
+  function hex(buf) {
+    return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+  /* A random secret key and its SHA-256 fingerprint (null if this browser can't make one). */
+  function newKey() {
+    if (!(window.crypto && crypto.getRandomValues && crypto.subtle)) return Promise.resolve(null);
+    var key = hex(crypto.getRandomValues(new Uint8Array(32)));
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))
+      .then(function (d) { return { key: key, hash: hex(d) }; })
+      .catch(function () { return null; });
   }
   function headers() {
     return { apikey: db.anonKey, "Content-Type": "application/json" };
@@ -33,7 +58,7 @@ window.QStore = (function () {
     list: function () {
       if (!shared) return Promise.resolve(local());
       var u = db.url + "/rest/v1/" + db.table +
-        "?select=id,question_id,parent_id,kind,name,stance,body,created_at&room=eq." + encodeURIComponent(db.room) +
+        "?select=" + COLS + "&room=eq." + encodeURIComponent(db.room) +
         "&order=created_at.asc&limit=2000";
       return fetch(u, { headers: headers() }).then(function (r) {
         if (!r.ok) throw new Error("Could not load replies (" + r.status + ")");
@@ -56,14 +81,48 @@ window.QStore = (function () {
         localStorage.setItem(LS, JSON.stringify(all));
         return Promise.resolve(row);
       }
-      return fetch(db.url + "/rest/v1/" + db.table, {
-        method: "POST",
-        headers: Object.assign(headers(), { Prefer: "return=representation" }),
-        body: JSON.stringify(row)
+      var k = null;
+      return newKey().then(function (nk) {
+        k = nk;
+        if (k) row.edit_hash = k.hash;
+        return fetch(db.url + "/rest/v1/" + db.table + "?select=" + COLS, {
+          method: "POST",
+          headers: Object.assign(headers(), { Prefer: "return=representation" }),
+          body: JSON.stringify(row)
+        });
       }).then(function (res) {
         if (!res.ok) throw new Error("Could not save your reply (" + res.status + ")");
         return res.json();
-      }).then(function (rows) { return rows[0]; });
+      }).then(function (rows) {
+        if (k && rows[0]) saveKey(rows[0].id, k.key);
+        return rows[0];
+      });
+    },
+    /* Can this browser edit reply `id`? */
+    canEdit: function (id) {
+      return shared ? !!keys()[id] : String(id).indexOf("local-") === 0;
+    },
+    /* Change your own reply. f = {body, stance}. Resolves to the updated reply. */
+    edit: function (id, f) {
+      var body = String(f.body || "").trim().slice(0, 2000), stance = f.stance || null;
+      if (!shared) {
+        var all = local(), hit = null;
+        all.forEach(function (r) { if (r.id === id) { r.body = body; if (r.kind !== "question") r.stance = stance; r.edited_at = new Date().toISOString(); hit = r; } });
+        localStorage.setItem(LS, JSON.stringify(all));
+        return hit ? Promise.resolve(hit) : Promise.reject(new Error("Couldn\u2019t find that reply"));
+      }
+      var key = keys()[id];
+      if (!key) return Promise.reject(new Error("This browser doesn\u2019t have the edit key for that reply"));
+      return fetch(db.url + "/rest/v1/rpc/edit_response", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ p_id: id, p_key: key, p_body: body, p_stance: stance })
+      }).then(function (res) {
+        if (!res.ok) throw new Error("Could not save your edit (" + res.status + ")");
+        return res.json();
+      }).then(function (r) {
+        if (!r) throw new Error("Couldn\u2019t save that edit");
+        return r;
+      });
     }
   };
 })();

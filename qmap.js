@@ -175,6 +175,24 @@
     var rr = (kind === "fq" ? 92 : 40) + ring * 17;
     return { x: p.x0 + Math.cos(ang) * rr, y: p.y0 + Math.sin(ang) * rr };
   }
+  /* Lowercase the first letter on the map, like Tamsin's short labels (keeps acronyms like "AI"). */
+  function soft(s) { s = String(s || ""); return /^[A-Z][^A-Z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
+  function look(r, p) {
+    var isQ = r.kind === "question";
+    return {
+      color: isQ ? FOLLOW : r.stance && STANCE[r.stance] ? STANCE[r.stance].color : p.color,
+      label: isQ ? r.body : r.name + (r.stance ? " \u00b7 " + STANCE[r.stance].label : "") + (r.body ? ": " + clip(r.body, 90) : ""),
+      short: isQ ? soft(clip(r.body, 30)) : null
+    };
+  }
+  /* After an edit: refresh a reply node's label and color. */
+  function restyle(n) {
+    var L = look(n.data, n.parent);
+    n.color = L.color; n.label = L.label; n.short = L.short;
+    var t = n.g.querySelector("text"), c = n.g.querySelector("circle"), tt = n.g.querySelector("title");
+    if (t) { t.textContent = n.short || n.label; t.setAttribute("fill", n.color); n.g.setAttribute("aria-label", n.label); }
+    if (n.kind === "ans" && c) { c.setAttribute("fill", n.color); if (tt) tt.textContent = n.label; }
+  }
   function parentKey(r) { return r.parent_id ? "r:" + r.parent_id : "q:" + r.question_id; }
   function addRow(r, fresh) {
     var p = byId[parentKey(r)];
@@ -182,18 +200,26 @@
     (kids[p.id] = kids[p.id] || []).push(r);
     var isQ = r.kind === "question";
     var pos = childPos(p, kids[p.id].length - 1, isQ ? "fq" : "ans");
+    var L = look(r, p);
     var n = addNode({
       id: "r:" + r.id, kind: isQ ? "fq" : "ans", x0: pos.x, y0: pos.y, r: isQ ? 7.5 : 5.2, fresh: fresh,
-      color: isQ ? FOLLOW : r.stance && STANCE[r.stance] ? STANCE[r.stance].color : p.color,
-      label: isQ ? r.body : r.name + (r.stance ? " \u00b7 " + STANCE[r.stance].label : "") + (r.body ? ": " + clip(r.body, 90) : ""),
-      short: isQ ? clip(r.body, 30) : null,
+      color: L.color, label: L.label, short: L.short,
       data: r, parent: p, root: p.kind === "q" ? p : p.root
     });
     addEdge(p, n);
     return true;
   }
+  /* Copy an edited reply onto the one already on the map. True if anything changed. */
+  function update(r) {
+    var n = byId["r:" + r.id];
+    if (!n || (n.data.body === r.body && n.data.stance === r.stance)) return false;
+    n.data.body = r.body; n.data.stance = r.stance; n.data.edited_at = r.edited_at;
+    restyle(n);
+    return true;
+  }
   function ingest(rs, fresh) {
     var added = false;
+    rs.forEach(function (r) { if (update(r)) added = true; });
     pending = pending.concat(rs.filter(function (r) { return !byId["r:" + r.id]; }));
     for (var pass = 0; pass < 6 && pending.length; pass++) {
       pending = pending.filter(function (r) {
@@ -406,7 +432,21 @@
       var back = h("button", "inline", n.parent.kind === "q" ? q.text : clip(n.parent.data.body, 60));
       back.type = "button"; back.addEventListener("click", function () { select(n.parent); });
       by.appendChild(back);
+      if (r.edited_at) by.appendChild(document.createTextNode(" (edited)"));
       inner.appendChild(by);
+      if (store.canEdit(r.id)) {
+        var eb = h("button", "edit", "Edit your question");
+        eb.type = "button";
+        eb.addEventListener("click", function () {
+          var head = inner.querySelector("h2");
+          head.hidden = true; by.hidden = true; eb.hidden = true;
+          var box = editor(r, false, function () { render(); });
+          head.parentNode.insertBefore(box, head);
+          box.querySelector("textarea").focus();
+        });
+        by.appendChild(document.createTextNode(" "));
+        by.appendChild(eb);
+      }
     }
 
     var children = kids[n.id] || [];
@@ -441,13 +481,67 @@
       var li = h("li"), who = h("p", "who");
       who.appendChild(h("b", null, a.name));
       if (a.stance && STANCE[a.stance]) who.appendChild(h("span", "chip " + a.stance, STANCE[a.stance].label));
-      who.appendChild(h("span", null, ago(a.created_at)));
+      who.appendChild(h("span", null, ago(a.created_at) + (a.edited_at ? " \u00b7 edited" : "")));
       li.appendChild(who);
       if (a.body) li.appendChild(h("p", null, a.body));
+      if (store.canEdit(a.id)) {
+        var eb = h("button", "edit", "Edit");
+        eb.type = "button";
+        eb.addEventListener("click", function () {
+          li.textContent = "";
+          li.appendChild(who);
+          eb.hidden = true;
+          var box = editor(a, stanceOK, function () { render(a.id); });
+          li.appendChild(box);
+          box.querySelector("textarea").focus();
+        });
+        who.appendChild(eb);
+      }
       if (a.id === newId || (highlight && highlight.data === a)) li.classList.add("new");
       ul.appendChild(li);
     });
     inner.appendChild(ul);
+  }
+
+  /* Inline editor for your own reply (answer or follow-up question). */
+  function editor(r, stanceOK, done) {
+    var isQ = r.kind === "question", chosen = r.stance || null;
+    var form = h("form", "qform editing"), stBox = h("div", "stances"), sb = [];
+    if (!isQ && stanceOK) {
+      Object.keys(STANCE).forEach(function (k) {
+        var bt = h("button", null, STANCE[k].label);
+        bt.type = "button"; bt.dataset.s = k; bt.setAttribute("aria-pressed", String(k === chosen));
+        bt.addEventListener("click", function () {
+          chosen = chosen === k ? null : k;
+          sb.forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.s === chosen)); });
+        });
+        sb.push(bt); stBox.appendChild(bt);
+      });
+      form.appendChild(stBox);
+    }
+    var text = h("textarea"); text.value = r.body || ""; text.maxLength = 2000;
+    text.placeholder = isQ ? "Your question\u2026" : "Your answer\u2026";
+    var row = h("div", "edit-btns"), save = h("button", "btn", "Save"), cancel = h("button", "btn ghost", "Cancel");
+    save.type = "submit"; cancel.type = "button";
+    row.appendChild(save); row.appendChild(cancel);
+    var msg = h("p", "msg", "");
+    form.appendChild(text); form.appendChild(row); form.appendChild(msg);
+    cancel.addEventListener("click", function () { done(); });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var body = text.value.trim();
+      if (isQ && !body) { msg.className = "msg err"; msg.textContent = "Your question can\u2019t be empty."; return; }
+      if (!isQ && !body && !chosen) { msg.className = "msg err"; msg.textContent = stanceOK ? "Pick agree, disagree or it depends, or write a few words." : "Write a few words first."; return; }
+      save.disabled = true; msg.className = "msg"; msg.textContent = "Saving\u2026";
+      store.edit(r.id, { body: body, stance: isQ ? null : chosen }).then(function (u) {
+        update(u);
+        done();
+      }).catch(function (err) {
+        msg.className = "msg err"; msg.textContent = err.message + ". Please try again.";
+        save.disabled = false;
+      });
+    });
+    return form;
   }
 
   function replyForm(n, root, stanceOK) {
