@@ -446,3 +446,13 @@ body.hosting .helpbtn{bottom:64px}
 .qhead .netbtn{margin-left:8px;color:#7a5414;background:linear-gradient(90deg,#fbe8bd,#f6d48a);box-shadow:0 8px 18px -12px rgba(160,110,20,.7)}
 .qnet .nn .ns.inq{font-family:var(--qserif);font-style:italic;font-size:13.5px;fill:#8a5a0e}
 @media (max-width:390px){.qhead .netbtn{margin-left:0;margin-top:6px;display:block}}
+.qtoast{position:absolute;left:50%;bottom:70px;transform:translate(-50%,10px);background:#22343a;color:#fbf6ea;font-size:14px;padding:8px 14px;border-radius:999px;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;z-index:20;white-space:nowrap}
+.qtoast.on{opacity:.95;transform:translate(-50%,0)}
+/* Start here + Flip the network: a quiet little list, not big buttons */
+.qhead .startbtn,.qhead .startbtn.netbtn{display:block;margin:6px 0 0;padding:3px 0;background:none;box-shadow:none;border:0;border-radius:0;font:600 14px var(--font);color:#2f6b4f;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;text-decoration-color:rgba(47,107,79,.35)}
+.qhead .startbtn:first-of-type{margin-top:10px}
+.qhead .startbtn.netbtn{color:#9a6a12;text-decoration-color:rgba(154,106,18,.35)}
+.qhead .startbtn:hover{text-decoration-color:currentColor}
+@media (max-width:520px){.qhead .startbtn,.qhead .startbtn.netbtn{font-size:13px;padding:2px 0;margin-top:3px}}
+.qmode[hidden]{display:none}
+.qhead .startbtn{text-shadow:0 0 6px #fffaf0,0 0 3px #fffaf0,0 0 1px #fffaf0}

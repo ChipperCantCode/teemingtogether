@@ -280,16 +280,77 @@
     var ed = trails[i % trails.length]; if (!ed) return;
     crew.push({ kind: "pace", ed: ed, a: antUse("#ant", 1.25), s0: .42 + k * .12, sp: .0011 + k * .0004 });
   });
-  // the thief, hiding behind a rock beside a trail
-  var heist = trails[0];
+  /* Rocks. The real one hides the thief (and, tapped five times, opens host
+     mode). Decoys look exactly the same and turn up as the map grows. Now and
+     then a few ants pick a rock up and carry it somewhere new: never back to a
+     spot it was just at or one another rock holds, and more often toward
+     trails where the conversation is busy. */
+  var ROCK_D = "M-7 3C-8-2-4-6 0-6C5-6 8-2 7 3C5 5-5 5-7 3Z";
+  function makeRock(kind) {
+    var r = el("path", { d: ROCK_D, fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8", "class": "hostrock" });
+    r.__rock = kind; return r;
+  }
+  function liveTrails() { var l = trails.filter(function (e) { return !e.b.bud || e.b.open; }); return l.length > 1 ? l : trails; }
+  function pickSpot(m) {
+    var taken = [];
+    crew.forEach(function (x) { if (x.rock && x !== m) { taken.push(x.ed); if (x.next) taken.push(x.next.ed); } });
+    var all = liveTrails();
+    var cand = all.filter(function (e) { return e !== m.ed && taken.indexOf(e) < 0 && m.recent.indexOf(e) < 0; });
+    if (!cand.length) cand = all.filter(function (e) { return e !== m.ed; });
+    if (!cand.length) return null;
+    var w = cand.map(function (e) { return 1 + Math.min(12, countAll(e.b.id)) * 1.5; });
+    var r = Math.random() * w.reduce(function (a, b) { return a + b; }, 0), i = 0;
+    while (i < cand.length - 1 && (r -= w[i]) > 0) i++;
+    return { ed: cand[i], s: .38 + Math.random() * .3 };
+  }
+  // true while this rock is being carried (and draws it)
+  function carry(m, t) {
+    var tt = t + m.off, cyc = Math.floor(tt / m.period), ph = (tt % m.period) / m.period;
+    if (cyc !== m.c) {
+      if (m.next) { m.recent.push(m.ed); if (m.recent.length > 4) m.recent.shift(); m.ed = m.next.ed; m.rockS = m.next.s; m.next = null; }
+      if (m.c != null && cyc % m.every === m.every - 1 && !reduce) m.next = pickSpot(m);
+      m.c = cyc;
+    }
+    if (!m.next) { m.carriers.forEach(function (c) { c.c.setAttribute("opacity", "0"); }); return false; }
+    var A = rockAt(m.ed, m.rockS), B = rockAt(m.next.ed, m.next.s);
+    var e2 = Math.min(1, Math.max(0, (ph - .12) / .76)); e2 = e2 < .5 ? 2 * e2 * e2 : 1 - Math.pow(-2 * e2 + 2, 2) / 2;
+    var px = A.x + (B.x - A.x) * e2, py = A.y + (B.y - A.y) * e2, dirA = Math.atan2(B.y - A.y, B.x - A.x), dd = dirA * 180 / Math.PI;
+    var lift = ph > .1 && ph < .9 ? -2 + Math.sin(t * .03) * .8 : 0;
+    m.rock.setAttribute("transform", "translate(" + px.toFixed(1) + " " + (py + lift).toFixed(1) + ") rotate(" + (Math.sin(t * .01) * 4).toFixed(1) + ") scale(1.7)");
+    var cs = Math.cos(dirA), sn = Math.sin(dirA);
+    [[-4, -9], [-4, 9], [10, 0]].forEach(function (o, j) {
+      put(m.carriers[j], px + o[0] * cs - o[1] * sn, py + o[0] * sn + o[1] * cs, dd + Math.sin(t * .03 + j) * 10, ph < .04 || ph > .96 ? 0 : .9);
+    });
+    if (m.thief) {
+      var lag = 22 + Math.sin(t * .004) * 4;
+      put(m.thief, px - cs * lag, py - sn * lag, dd + Math.sin(t * .025) * 9, .9);
+      if (m.thief.c.getAttribute("href") !== "#ant") m.thief.c.setAttribute("href", "#ant");
+      put(m.victim, px, py, 0, 0);
+    }
+    return true;
+  }
+  var heist = (trails.filter(function (e) { return !e.b.bud; })[0]) || trails[0];
   if (heist) {
-    var rock = el("path", { d: "M-7 3C-8-2-4-6 0-6C5-6 8-2 7 3C5 5-5 5-7 3Z", fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8" });
     var victim = antUse("#leafant", 1.3), thief = antUse("#ant", 1.3);
     var carriers = [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)];
+    var rock = makeRock("real");
     gBeads.appendChild(rock); // drawn after the thief, so the thief hides behind it
-    rock.__rock = true; rock.setAttribute("class", "hostrock"); // the hidden door to host mode
-    crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, carriers: carriers, rockS: .6, period: 15000 });
+    crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, carriers: carriers, rockS: .6, period: 15000, off: 0, every: 4, recent: [] });
   }
+  var decoys = 0;
+  function syncDecoys() {
+    if (!trails.length) return;
+    var replies = nodes.filter(function (n) { return n.kind === "ans" || n.kind === "fq"; }).length;
+    var want = Math.min(6, 1 + Math.floor(replies / 12));
+    for (; decoys < want; decoys++) {
+      var m = { kind: "decoy", carriers: [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)], period: 11000 + decoys * 1700, off: 4000 + decoys * 2600, every: 3, recent: [], tilt: Math.random() * 30 - 15 };
+      m.rock = makeRock("decoy"); m.rock.__m = m; gBeads.appendChild(m.rock);
+      var sp = pickSpot(m) || { ed: trails[0], s: .5 };
+      m.ed = sp.ed; m.rockS = sp.s;
+      crew.push(m);
+    }
+  }
+  syncDecoys();
   function rockAt(ed, s) {
     var R = onTrail(ed, s), nl = Math.hypot(R.nx, R.ny) || 1;
     return { x: R.x + R.nx / nl * 13, y: R.y + R.ny / nl * 13 };
@@ -304,30 +365,13 @@
         var w = Math.sin(t * m.sp), s = m.s0 + .13 * w, p = onTrail(m.ed, s);
         var dir = Math.cos(t * m.sp) >= 0 ? 0 : 180; // facing the way it's walking
         put(m.a, p.x, p.y, p.ang + dir + Math.sin(t * .02) * 8);
+      } else if (m.kind === "decoy") {
+        if (carry(m, t)) return;
+        var D = rockAt(m.ed, m.rockS), wob = m.wig && t < m.wig ? Math.sin(t * .06) * 14 : 0;
+        m.rock.setAttribute("transform", "translate(" + D.x.toFixed(1) + " " + D.y.toFixed(1) + ") rotate(" + (m.tilt + wob).toFixed(1) + ") scale(1.7)");
       } else if (m.kind === "heist") {
-        /* Every fourth round, a few ants pick the rock up and carry it to another
-           trail, with the thief tagging along behind it (Chipper's idea). */
-        var cyc = Math.floor(t / m.period), ph = (t % m.period) / m.period;
-        var trails = rockTrails; var spot = function (c) { var i = (Math.floor(c / 4) * (Math.floor(trails.length / 2) + 1)) % trails.length; return { ed: trails[i], s: .45 + (i % 3) * .1 }; };
-        var here = spot(cyc); m.ed = here.ed; m.rockS = here.s;
-        if (cyc % 4 === 3 && trails.length > 1 && !reduce) {
-          var A = rockAt(here.ed, here.s), nx2 = spot(cyc + 1), B = rockAt(nx2.ed, nx2.s);
-          var e2 = Math.min(1, Math.max(0, (ph - .12) / .76)); e2 = e2 < .5 ? 2 * e2 * e2 : 1 - Math.pow(-2 * e2 + 2, 2) / 2;
-          var px = A.x + (B.x - A.x) * e2, py = A.y + (B.y - A.y) * e2, dirA = Math.atan2(B.y - A.y, B.x - A.x), dd = dirA * 180 / Math.PI;
-          var lift = ph > .1 && ph < .9 ? -2 + Math.sin(t * .03) * .8 : 0;
-          m.rock.setAttribute("transform", "translate(" + px.toFixed(1) + " " + (py + lift).toFixed(1) + ") rotate(" + (Math.sin(t * .01) * 4).toFixed(1) + ") scale(1.7)");
-          var cs = Math.cos(dirA), sn = Math.sin(dirA);
-          [[-4, -9], [-4, 9], [10, 0]].forEach(function (o, j) {
-            var cx = px + o[0] * cs - o[1] * sn, cy = py + o[0] * sn + o[1] * cs;
-            put(m.carriers[j], cx, cy, dd + Math.sin(t * .03 + j) * 10, ph < .04 || ph > .96 ? 0 : .9);
-          });
-          var lag = 22 + Math.sin(t * .004) * 4;
-          put(m.thief, px - cs * lag, py - sn * lag, dd + Math.sin(t * .025) * 9, .9);
-          if (m.thief.c.getAttribute("href") !== "#ant") m.thief.c.setAttribute("href", "#ant");
-          put(m.victim, px, py, 0, 0);
-          return;
-        }
-        m.carriers.forEach(function (c) { c.c.setAttribute("opacity", "0"); });
+        if (carry(m, t)) return;
+        var ph = ((t + m.off) % m.period) / m.period;
         var R = onTrail(m.ed, m.rockS);
         var nl = Math.hypot(R.nx, R.ny) || 1, side = 13, rx = R.x + R.nx / nl * side, ry = R.y + R.ny / nl * side;
         m.rock.setAttribute("transform", "translate(" + rx.toFixed(1) + " " + ry.toFixed(1) + ") scale(1.7)");
@@ -439,7 +483,7 @@
         return true;
       });
     }
-    if (added) { heat(); applyRealms(); }
+    if (added) { heat(); applyRealms(); syncDecoys(); }
     return added;
   }
   function countAll(key) {
@@ -576,6 +620,13 @@
 
   /* ---------- pan, zoom, tap ---------- */
   var pts = {}, drag = null, pinch = null; var rockTaps = [];
+  var SILLY = ["Just a rock.", "Still a rock.", "An ant peeks out, shrugs, and goes back under.", "This rock has no opinions.", "Wrong rock. Probably.", "The rock declines to comment.", "Somewhere, an ant is laughing."], sillyI = 0;
+  var toastEl = null, toastT = 0;
+  function toast(msg) {
+    if (!toastEl) { toastEl = h("div", "qtoast"); host.appendChild(toastEl); }
+    toastEl.textContent = msg; toastEl.classList.add("on");
+    clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove("on"); }, 2200);
+  }
   svg.addEventListener("pointerdown", function (e) {
     pts[e.pointerId] = { x: e.clientX, y: e.clientY };
     var ids = Object.keys(pts);
@@ -610,6 +661,12 @@
     if (linking) { linkUp(e); drag = null; return; }
     if (drag && !drag.moved && e.type === "pointerup") {
       var t = drag.target;
+      if (t && t.__rock === "decoy") {
+        drag = null; svg.classList.remove("dragging");
+        t.__m.wig = performance.now() + 700;
+        toast(SILLY[sillyI++ % SILLY.length]);
+        return;
+      }
       if (t && t.__rock) {
         // five taps, one for each Pentad, opens host mode
         drag = null; svg.classList.remove("dragging");
@@ -683,7 +740,7 @@
     });
     return ul;
   }
-  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Inani. The Geometry of Assumptions is an idea from Mouse.";
+  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Inani. The Geometry of Assumptions is an idea from Mouse. Everything you add here is shared with the class.";
   function renderCenter() {
     inner.appendChild(h("span", "eyebrow", "Dr. Tamsin \u00b7 Teeming call \u00b7 Dec 20"));
     inner.appendChild(h("h2", null, Q.center.title.toLowerCase()));
@@ -1622,7 +1679,8 @@
 
   /* ---------- start ---------- */
   var modeEl = document.getElementById("qmode");
-  modeEl.innerHTML = store.shared ? "Replies are <b>shared</b> with the class" : "Preview: replies stay in <b>this browser</b>";
+  // the "replies are shared" note now lives with the credits; the pill only shows when something's off
+  if (store.shared) modeEl.hidden = true; else modeEl.innerHTML = "Preview: replies stay in <b>this browser</b>";
   addEventListener("resize", size);
   size();
   requestAnimationFrame(frame);
@@ -1766,7 +1824,7 @@
   var known = localStorage.getItem("qmap:name");
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
   store.list().then(function (rs) { ingest(rs, false); return store.links().then(ingestLinks, function () {}); })
-    .catch(function () { modeEl.textContent = "Couldn\u2019t load replies right now"; })
+    .catch(function () { modeEl.hidden = false; modeEl.textContent = "Couldn\u2019t load replies right now"; })
     .then(openFromHash)
     .then(pollSpot)
     .then(function () {
