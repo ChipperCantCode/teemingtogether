@@ -592,18 +592,21 @@
   }, { passive: false });
 
   /* ---------- panel ---------- */
-  function closePanel() {
+  function closePanel(goHome) {
     panel.classList.remove("open"); host.classList.remove("panel-open");
+    var was = selected;
     if (selected) selected.g.classList.remove("sel");
     selected = null; highlight = null;
-    goal = Object.assign({}, home);
+    // stay zoomed in right where you were; only "Center" goes back to the whole map
+    if (goHome === true || !was) goal = Object.assign({}, home);
+    else goal = { x: was.x0, y: was.y0, k: goal.k };
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   }
   var closeBtn = document.getElementById("qclose");
   closeBtn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); closePanel(); });
   // some phone browsers swallow the click after a touch; close on touchend too
   closeBtn.addEventListener("touchend", function (e) { e.preventDefault(); closePanel(); }, { passive: false });
-  document.getElementById("btnHome").addEventListener("click", closePanel);
+  document.getElementById("btnHome").addEventListener("click", function () { if (selected) closePanel(true); else goal = Object.assign({}, home); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (list.classList.contains("open")) toggleList(false); else closePanel(); } });
 
   function select(n, own) {
