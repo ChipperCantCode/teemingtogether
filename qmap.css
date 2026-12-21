@@ -208,3 +208,5 @@ body:not(.mouse-mode) .mousebtn{font-size:20px;padding:0}
 .geo-words p{margin:0 0 2px!important;font-size:13.5px}
 .geo-words b{font-weight:600;color:#b8577f}
 .geo-heat{margin:10px 0 4px}
+
+.credit{font-size:12.5px!important;color:#8a9a9e!important;margin:22px 0 0!important;line-height:1.5}

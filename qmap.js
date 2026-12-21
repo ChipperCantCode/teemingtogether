@@ -552,6 +552,7 @@
     });
     return ul;
   }
+  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Inani. The Geometry of Assumptions is an idea from Mouse.";
   function renderCenter() {
     inner.appendChild(h("span", "eyebrow", "Dr. Tamsin \u00b7 Teeming call \u00b7 Dec 20"));
     inner.appendChild(h("h2", null, Q.center.title.toLowerCase()));
@@ -566,6 +567,7 @@
     inner.appendChild(h("p", "note big-help", "Got a question big enough to be its own branch? Ask it here and it grows right off the center of the map."));
     inner.appendChild(replyForm(center, center, false));
     if (bigs.length) inner.appendChild(tendrils(bigs.map(function (r) { return { label: r.body, node: byId["r:" + r.id], count: countAll("r:" + r.id) }; })));
+    inner.appendChild(h("p", "credit", CREDIT));
   }
   /* Breadcrumbs: every step back up the tree, each one flies the map there. */
   function crumbName(m) {
@@ -948,6 +950,7 @@
     listInner.appendChild(h("span", "eyebrow", "From the Teeming call \u00b7 Dec 20"));
     listInner.appendChild(h("h2", null, Q.center.title));
     listInner.appendChild(h("p", null, Q.center.intro));
+    listInner.appendChild(h("p", "credit", CREDIT));
     Q.branches.forEach(function (b) {
       var h3 = h("h3", null, b.title); h3.style.setProperty("--c", b.color);
       listInner.appendChild(h3);
