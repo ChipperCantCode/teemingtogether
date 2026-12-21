@@ -112,6 +112,29 @@ window.QStore = (function () {
         .then(function (d) { return Array.isArray(d) ? d : []; })
         .catch(function () { return []; });
     },
+    /* Hand-drawn trails between two nodes ("connect the nodes"). */
+    links: function () {
+      if (!shared) { try { return Promise.resolve(JSON.parse(localStorage.getItem(LS + ":links") || "[]")); } catch (e) { return Promise.resolve([]); } }
+      return fetch(db.url + "/rest/v1/links?select=id,a,b,name,why,created_at&room=eq." + encodeURIComponent(db.room) + "&order=created_at.asc&limit=2000", { headers: headers() })
+        .then(function (r) { return r.ok ? r.json() : []; });
+    },
+    /* l = {a, b, name, why}. Resolves to the saved trail. */
+    addLink: function (l) {
+      var row = { room: db.room, a: l.a, b: l.b, name: String(l.name || "").trim().slice(0, 40) || "Anonymous",
+        why: String(l.why || "").trim().slice(0, 400) || null };
+      if (!shared) {
+        row.id = "local-" + Date.now(); row.created_at = new Date().toISOString();
+        var all = []; try { all = JSON.parse(localStorage.getItem(LS + ":links") || "[]"); } catch (e) {}
+        all.push(row); localStorage.setItem(LS + ":links", JSON.stringify(all));
+        return Promise.resolve(row);
+      }
+      return fetch(db.url + "/rest/v1/links?select=id,a,b,name,why,created_at", {
+        method: "POST", headers: Object.assign(headers(), { Prefer: "return=representation" }), body: JSON.stringify(row)
+      }).then(function (res) {
+        if (!res.ok) throw new Error("Could not save that trail (" + res.status + ")");
+        return res.json();
+      }).then(function (rows) { return rows[0]; });
+    },
     /* Can this browser edit reply `id`? */
     canEdit: function (id) {
       return shared ? !!keys()[id] : String(id).indexOf("local-") === 0;

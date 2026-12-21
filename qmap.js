@@ -30,7 +30,7 @@
   svg.appendChild(defs()); svg.appendChild(sky); svg.appendChild(world);
 
   var nodes = [], byId = {}, edges = [], kids = {}, pending = [];
-  var selected = null, highlight = null;
+  var selected = null, highlight = null, frozen = false, linking = null;
   var W = 0, H = 0, cam = { x: 0, y: 0, k: 1 }, goal = { x: 0, y: 0, k: 1 }, home = { x: 0, y: 0, k: 1 }, camSet = false;
 
   /* ---------- helpers ---------- */
@@ -164,6 +164,7 @@
   var MOOD = ["agree", "depends", "disagree"];
   function heat() {
     edges.forEach(function (e) {
+      if (e.link) return;
       if (e.b.kind !== "branch" && e.b.kind !== "q" && e.b.kind !== "fq") return;
       var c = e.b.kind === "branch"
         ? e.b.data.questions.reduce(function (s, q) { return s + countAll("q:" + q.id); }, 0)
@@ -426,7 +427,7 @@
         // children ride along with their parent's drift
         tx = n.parent.x + (tx - n.parent.x0) * ease; ty = n.parent.y + (ty - n.parent.y0) * ease;
       }
-      n.x = tx; n.y = ty;
+      if (!frozen) { n.x = tx; n.y = ty; }
       n.g.setAttribute("transform", "translate(" + n.x.toFixed(1) + " " + n.y.toFixed(1) + ")" + (n === highlight && n.kind === "ans" ? " scale(1.8)" : ""));
     });
     edges.forEach(function (ed) {
@@ -468,7 +469,9 @@
       var A = pts[ids[0]], B = pts[ids[1]];
       pinch = { d: Math.hypot(A.x - B.x, A.y - B.y), k: goal.k }; drag = null;
     } else {
-      drag = { x: e.clientX, y: e.clientY, cx: goal.x, cy: goal.y, moved: false, target: e.target };
+      var hit = frozen && nodeAt(e.target);
+      if (hit && hit.kind !== "center") { linking = { from: hit, moved: false, x: e.clientX, y: e.clientY }; drag = null; }
+      else drag = { x: e.clientX, y: e.clientY, cx: goal.x, cy: goal.y, moved: false, target: e.target };
     }
     try { svg.setPointerCapture(e.pointerId); } catch (err) {}
   });
@@ -481,6 +484,7 @@
       goal.k = cam.k = Math.max(.3, Math.min(2.6, pinch.k * Math.hypot(A.x - B.x, A.y - B.y) / pinch.d));
       return;
     }
+    if (linking) { linkMove(e); return; }
     if (!drag) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; svg.classList.add("dragging"); }
@@ -489,10 +493,12 @@
   function up(e) {
     delete pts[e.pointerId];
     if (Object.keys(pts).length < 2) pinch = null;
+    if (linking) { linkUp(e); drag = null; return; }
     if (drag && !drag.moved && e.type === "pointerup") {
       var t = drag.target;
       while (t && t !== svg && !t.__node) t = t.parentNode;
-      if (t && t.__node) select(t.__node);
+      if (frozen) { if (t && t.__node && t.__node.kind !== "center") pickEnd(t.__node); }
+      else if (t && t.__node) select(t.__node);
       else if (selected) closePanel(); // tapping empty sky closes the panel
     }
     drag = null; svg.classList.remove("dragging");
@@ -597,6 +603,7 @@
     inner.appendChild(h("p", "note", b.blurb));
     inner.appendChild(h("span", "sub-eyebrow", "Tendrils"));
     inner.appendChild(tendrils(b.questions.map(function (q) { return { label: q.text, node: byId["q:" + q.id], count: countAll("q:" + q.id) }; })));
+    var tr = trailsFor(n); if (tr) inner.appendChild(tr);
   }
 
   /* A question (Tamsin's or a follow-up): its replies, then a reply form */
@@ -668,6 +675,7 @@
     var rf = replyForm(n, root, stanceOK);
     inner.appendChild(rf.callBox);
     inner.appendChild(rf);
+    var tr = trailsFor(n); if (tr) inner.appendChild(tr);
 
     if (follows.length) {
       inner.appendChild(h("span", "sub-eyebrow", "Follow-up questions"));
@@ -967,9 +975,146 @@
   function toggleList(on) {
     if (on) { closePanel(); buildList(); }
     list.classList.toggle("open", on);
-    btnList.textContent = on ? "Map view" : "List view";
+    btnList.innerHTML = on ? "<span class=\"long\">Map view</span><span class=\"short\">Map</span>" : "<span class=\"long\">List view</span><span class=\"short\">List</span>";
   }
   btnList.addEventListener("click", function () { toggleList(!list.classList.contains("open")); });
+
+
+  /* ---------- connect the nodes ----------
+     Idea from Chipper and Inani: in Connect mode the map holds still, and you
+     drag from one node to another (or tap one, then the other) to lay a new
+     ant trail between them, with a note on why they belong together. Every
+     person who draws the same trail makes it wider and busier, like a real
+     ant trail that gets stronger the more it is walked. */
+  var TRAIL = "#8a6a3c";
+  var linkRows = [], linkSeen = {}, linkEdges = {};
+  var gLink = el("g"); world.insertBefore(gLink, gBeads);
+  var temp = el("path", { "class": "linkdraw", fill: "none", stroke: TRAIL, "stroke-width": 2.5, "stroke-dasharray": "2 7", "stroke-linecap": "round", opacity: "0" });
+  gLink.appendChild(temp);
+  function nodeAt(t) { while (t && t !== svg && !t.__node) t = t.parentNode; return t && t.__node ? t.__node : null; }
+  function pairKey(a, b) { return a < b ? a + "|" + b : b + "|" + a; }
+  function nodeName(n) {
+    if (n.kind === "branch") return n.data.title;
+    if (n.kind === "q") return n.short || n.label;
+    if (n.kind === "fq") return clip(n.data.body, 40);
+    return n.data.name + "\u2019s answer";
+  }
+  function addLinkRow(r) {
+    if (linkSeen[r.id]) return false;
+    var A = byId[r.a], B = byId[r.b];
+    if (!A || !B) return false;
+    linkSeen[r.id] = true; linkRows.push(r);
+    var k = pairKey(r.a, r.b), e = linkEdges[k];
+    if (!e) {
+      var p = el("path", { fill: "none", stroke: TRAIL, "stroke-linecap": "round", "stroke-dasharray": "1 6", opacity: ".55" });
+      gEdges.appendChild(p);
+      e = { a: A, b: B, p: p, bend: (Math.random() < .5 ? -1 : 1) * (.18 + Math.random() * .12), beads: [], link: true, rows: [] };
+      edges.push(e); linkEdges[k] = e;
+    }
+    e.rows.push(r);
+    var c = e.rows.length;
+    e.p.setAttribute("stroke-width", (1.6 + 1.4 * Math.sqrt(c - 1)).toFixed(2));
+    e.p.setAttribute("opacity", Math.min(.85, .5 + .08 * c).toFixed(2));
+    if (c > 1) e.p.removeAttribute("stroke-dasharray");      // walked enough to be a real trail
+    for (var want = Math.min(8, 1 + c); e.beads.length < want;) {
+      var bd = { off: Math.random(), sp: .00004 + Math.random() * .00003, back: e.beads.length % 2 === 1, ant: true, sc: 1.05 };
+      bd.c = el("use", { href: e.beads.length % 3 === 0 ? "#leafant" : "#ant" });
+      gBeads.appendChild(bd.c); e.beads.push(bd);
+    }
+    return true;
+  }
+  function ingestLinks(rs) { var any = false; (rs || []).forEach(function (r) { if (addLinkRow(r)) any = true; }); return any; }
+  function trailsFor(n) {
+    var mine = Object.keys(linkEdges).map(function (k) { return linkEdges[k]; }).filter(function (e) { return e.a === n || e.b === n; });
+    if (!mine.length) return null;
+    var box = h("div", "trails");
+    box.appendChild(h("span", "sub-eyebrow", "Trails to other nodes"));
+    var ul = h("ul", "trail-list");
+    mine.forEach(function (e) {
+      var other = e.a === n ? e.b : e.a, li = h("li");
+      var go = h("button", "inline", nodeName(other)); go.type = "button";
+      go.addEventListener("click", function () { select(other, true); });
+      li.appendChild(go);
+      li.appendChild(h("small", null, " \u00b7 drawn by " + e.rows.length + (e.rows.length === 1 ? " person" : " people")));
+      e.rows.forEach(function (r) { if (r.why) { var q = h("p", "why"); q.appendChild(h("b", null, r.name + ": ")); q.appendChild(document.createTextNode(r.why)); li.appendChild(q); } });
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+
+  var btnConnect = h("button", null, ""); btnConnect.type = "button"; btnConnect.id = "btnConnect";
+  btnConnect.innerHTML = "<span class=\"long\">Connect nodes</span><span class=\"short\">Connect</span>";
+  var tools = document.querySelector(".qtools");
+  tools.insertBefore(btnConnect, tools.firstChild);
+  var bar = h("div", "qconnect"); bar.hidden = true;
+  var barText = h("p", null, "");
+  var barDone = h("button", null, "Done"); barDone.type = "button";
+  bar.appendChild(barText); bar.appendChild(barDone);
+  host.appendChild(bar);
+  var card = h("form", "qlinkcard"); card.hidden = true; host.appendChild(card);
+  function hint(t) { barText.textContent = t; }
+  function connectMode(on) {
+    frozen = on; host.classList.toggle("connecting", on); document.body.classList.toggle("connecting", on);
+    bar.hidden = !on; card.hidden = true; clearPick();
+    if (on) { if (selected) closePanel(); if (list.classList.contains("open")) toggleList(false); hint("Drag from one node to another, or tap one and then the other, to lay an ant trail between them."); }
+  }
+  btnConnect.addEventListener("click", function () { connectMode(!frozen); });
+  barDone.addEventListener("click", function () { connectMode(false); });
+  var pickA = null;
+  function clearPick() { if (pickA) pickA.g.classList.remove("pick"); pickA = null; temp.setAttribute("opacity", "0"); }
+  function toWorld(cx, cy) { var r = svg.getBoundingClientRect(); return { x: cam.x + (cx - r.left - W / 2) / cam.k, y: cam.y + (cy - r.top - H / 2) / cam.k }; }
+  function linkMove(e) {
+    var L = linking;
+    if (!L.moved && Math.hypot(e.clientX - L.x, e.clientY - L.y) > 8) { L.moved = true; clearPick(); L.from.g.classList.add("pick"); pickA = L.from; }
+    if (!L.moved) return;
+    var w = toWorld(e.clientX, e.clientY);
+    temp.setAttribute("d", "M" + L.from.x.toFixed(1) + " " + L.from.y.toFixed(1) + "L" + w.x.toFixed(1) + " " + w.y.toFixed(1));
+    temp.setAttribute("opacity", ".9");
+  }
+  function linkUp(e) {
+    var L = linking; linking = null;
+    if (!L.moved) { if (e.type === "pointerup") pickEnd(L.from); return; }
+    var t = document.elementFromPoint(e.clientX, e.clientY), n = nodeAt(t);
+    if (n && n !== L.from && n.kind !== "center") ask(L.from, n);
+    else { clearPick(); hint("Let go right on top of another node to connect them."); }
+  }
+  function pickEnd(n) {
+    if (!pickA) { pickA = n; n.g.classList.add("pick"); hint("Now tap the node you want to connect \u201c" + nodeName(n) + "\u201d to."); return; }
+    if (pickA === n) { clearPick(); hint("Drag from one node to another, or tap one and then the other, to lay an ant trail between them."); return; }
+    ask(pickA, n);
+  }
+  function ask(A, B) {
+    temp.setAttribute("d", "M" + A.x.toFixed(1) + " " + A.y.toFixed(1) + "L" + B.x.toFixed(1) + " " + B.y.toFixed(1));
+    temp.setAttribute("opacity", ".9");
+    A.g.classList.add("pick"); B.g.classList.add("pick"); pickA = A;
+    var already = linkEdges[pairKey(A.id, B.id)];
+    card.textContent = "";
+    card.appendChild(h("span", "sub-eyebrow", already ? "Walk this trail too" : "New ant trail"));
+    var t = h("p", "pair"); t.appendChild(h("b", null, nodeName(A))); t.appendChild(document.createTextNode(" \u2194 ")); t.appendChild(h("b", null, nodeName(B)));
+    card.appendChild(t);
+    if (already) card.appendChild(h("p", "note", already.rows.length + (already.rows.length === 1 ? " person has" : " people have") + " drawn this one. Yours makes it wider."));
+    var why = h("textarea"); why.rows = 2; why.maxLength = 400; why.placeholder = "How are these connected? (optional)";
+    var nm = h("input"); nm.type = "text"; nm.maxLength = 40; nm.placeholder = "Your first name"; nm.value = localStorage.getItem("qmap:name") || "";
+    var row = h("div", "row"), go = h("button", "send", "Lay the trail"), no = h("button", null, "Cancel");
+    go.type = "submit"; no.type = "button";
+    row.appendChild(no); row.appendChild(go);
+    card.appendChild(why); card.appendChild(nm); card.appendChild(row);
+    var msg = h("p", "msg", ""); card.appendChild(msg);
+    card.hidden = false;
+    no.onclick = function () { card.hidden = true; B.g.classList.remove("pick"); clearPick(); hint("Drag from one node to another, or tap one and then the other, to lay an ant trail between them."); };
+    card.onsubmit = function (ev) {
+      ev.preventDefault();
+      if (!nm.value.trim()) { msg.textContent = "Add your first name so people know who drew it."; nm.focus(); return; }
+      go.disabled = true; msg.textContent = "";
+      localStorage.setItem("qmap:name", nm.value.trim());
+      store.addLink({ a: A.id, b: B.id, name: nm.value, why: why.value }).then(function (r) {
+        addLinkRow(r);
+        card.hidden = true; B.g.classList.remove("pick"); clearPick();
+        hint("Trail laid! Draw another, or tap Done to get back to the map.");
+      }).catch(function (err) { msg.textContent = err.message; go.disabled = false; });
+    };
+  }
 
   /* ---------- start ---------- */
   var modeEl = document.getElementById("qmode");
@@ -983,14 +1128,17 @@
   }
   var known = localStorage.getItem("qmap:name");
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
-  store.list().then(function (rs) { ingest(rs, false); })
+  store.list().then(function (rs) { ingest(rs, false); return store.links().then(ingestLinks, function () {}); })
     .catch(function () { modeEl.textContent = "Couldn\u2019t load replies right now"; })
     .then(openFromHash);
   if (store.shared) setInterval(function () {
     if (document.hidden) return;
     store.list().then(function (rs) {
       // refresh the open panel only if new replies landed and nobody is typing
-      if (ingest(rs, true) && selected && !panel.contains(document.activeElement)) render();
+      var changed = ingest(rs, true);
+      return store.links().then(function (ls) {
+        if ((ingestLinks(ls) || changed) && selected && !panel.contains(document.activeElement)) render();
+      });
     }).catch(function () {});
   }, 20000);
 })();
