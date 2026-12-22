@@ -418,9 +418,9 @@
     var bd = rockBirthday(R); if (bd) rockCard.appendChild(h("p", "born", bd));
     rockCard.appendChild(h("p", "home", R.count || (pets ? "Petted " + pets + " time" + (pets === 1 ? "" : "s") + " from this device. " : "") + mood));
     if (!R.count) {
-      var row = h("div", "rockbtns"), pb = h("button", "btn petbtn", "Pet " + R.name); pb.type = "button";
-      pb.addEventListener("click", function () { petRock(R, true); });
-      row.appendChild(pb);
+      // the first tap only opens the card; with it open, tapping the rock itself pets it (Chipper)
+      var row = h("div", "rockbtns");
+      row.appendChild(h("span", "pethint", "Tap " + R.name + " again to pet " + (R.name === "Lucy" || R.name === "Doris" || R.name === "Agnes" || R.name === "Sylvia" || R.name === "Gertrude" ? "her" : R.name === "Gerald" || R.name === "Ricky" || R.name === "Mortimer" || R.name === "Clive" ? "him" : "them") + "."));
       if (pets) {
         var forget = h("button", "inline forgetpets", "Forget my pets"); forget.type = "button";
         forget.title = "Clears your pets for " + R.name + " on this device only";
@@ -433,13 +433,14 @@
       var a = h("a", "rocklink", R.link.text + " \u2197"); a.href = R.link.href; a.target = "_blank"; a.rel = "noopener";
       rockCard.appendChild(a);
     }
-    rockCard.hidden = false;
+    rockCard.hidden = false; rockCard.__R = R;
     // a pat gets a big grin, which settles back to how they feel about you
     if (!R.face && doPet) { showRockFace(R, "\u2267\u1d17\u2266"); setTimeout(function () { showRockFace(R, moodFace(pets)); }, 900); }
     clearTimeout(rockCardT); rockCardT = setTimeout(function () { rockCard.hidden = true; }, doPet ? 9000 : 8000);
   }
   /* A rock's birthday: Lucy came with the map; each other rock arrives when the
      class has added another 12 replies (one more rock per 12, up to 6). */
+  function rockOpen(R) { return !!(rockCard && !rockCard.hidden && rockCard.__R === R); }
   function rockBirthday(R) {
     if (R === ROCKS[0]) return "Born Sun, Dec 20, with the map.";
     var k = -1; for (var i = 1; i < ROCKS.length; i++) if (ROCKS[i] === R) k = i - 1;
@@ -1311,13 +1312,13 @@
       if (t && t.__rock === "decoy") {
         drag = null; svg.classList.remove("dragging");
         t.__m.wig = performance.now() + 700;
-        petRock(t.__name, false);
+        petRock(t.__name, rockOpen(t.__name));
         return;
       }
       if (t && t.__rock) {
         // five taps, one for each Pentad, opens host mode
         drag = null; svg.classList.remove("dragging");
-        if (t.__name) petRock(t.__name, false);
+        if (t.__name) petRock(t.__name, rockOpen(t.__name));
         var nowT = Date.now(); rockTaps = rockTaps.filter(function (x) { return nowT - x < 5000; }); rockTaps.push(nowT);
         if (rockTaps.length >= 5) { rockTaps = []; if (rockCard) rockCard.hidden = true; if (!hostPass) hostLogin(); else drawHostBar(); }
         return;
