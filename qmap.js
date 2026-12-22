@@ -382,7 +382,17 @@
     { name: "Gertrude", hint: "Gertrude is a rock. Gertrude has seen things." }
   ];
   var ROCKFACES = ["\u2022\u1d17\u2022", "^\u1d17^", "\u25d5\u1d17\u25d5", "\u1d54\u1d25\u1d54", "\u2267\u1d17\u2266", "\u2665\u1d17\u2665"];
-  function nameRock(r, R) { r.__name = R; var t = el("title"); t.textContent = R.name + " (pet me)"; r.appendChild(t); }
+  // a petted rock wears its face on the rock itself, like Gerald at raerae.org (Chipper),
+  // and keeps it: the face comes from how many times you've petted it on this device
+  var rockEls = {};
+  function petsOf(R) { try { return parseInt(localStorage.getItem("qmap:pets:" + R.name.toLowerCase()), 10) || 0; } catch (e) { return 0; } }
+  function moodFace(p) { return ROCKFACES[Math.min(Math.floor(p / 5), ROCKFACES.length - 1)]; }
+  function showRockFace(R, txt) { (rockEls[R.name] || []).forEach(function (g) { g.__face.textContent = txt; }); }
+  function nameRock(r, R) {
+    r.__name = r.__path.__name = R; var t = el("title"); t.textContent = R.name + " (pet me)"; r.appendChild(t);
+    (rockEls[R.name] = rockEls[R.name] || []).push(r);
+    var p = petsOf(R); if (p) r.__face.textContent = moodFace(p);
+  }
   var rockCard = null, rockCardT = 0;
   function petRock(R) {
     var key = "qmap:pets:" + R.name.toLowerCase(), pets = 0;
@@ -399,7 +409,7 @@
     var x = h("button", "x", "\u00d7"); x.type = "button"; x.setAttribute("aria-label", "Close");
     x.addEventListener("click", function () { rockCard.hidden = true; });
     rockCard.appendChild(x);
-    var who = h("p", "who"); who.appendChild(h("span", "rockface", R.face || "\u2267\u1d17\u2266")); who.appendChild(document.createTextNode(" " + R.name)); rockCard.appendChild(who);
+    var who = h("p", "who"); if (R.face) who.appendChild(h("span", "rockface", R.face + " ")); who.appendChild(document.createTextNode(R.name)); rockCard.appendChild(who);
     rockCard.appendChild(h("p", "job", R.hint));
     rockCard.appendChild(h("p", "home", R.count || "Petted " + pets + " time" + (pets === 1 ? "" : "s") + ". " + mood));
     if (R.link) {
@@ -408,13 +418,15 @@
     }
     rockCard.hidden = false;
     // the happy face settles back to how they feel about you
-    var face = rockCard.querySelector(".rockface");
-    if (!R.face) setTimeout(function () { face.textContent = ROCKFACES[Math.min(Math.floor(pets / 5), ROCKFACES.length - 1)]; }, 900);
+    if (!R.face) { showRockFace(R, "\u2267\u1d17\u2266"); setTimeout(function () { showRockFace(R, moodFace(pets)); }, 900); }
     clearTimeout(rockCardT); rockCardT = setTimeout(function () { rockCard.hidden = true; }, 6000);
   }
   function makeRock(kind) {
+    var g = el("g", { "class": "rockg" });
     var r = el("path", { d: ROCK_D, fill: "#a99a8a", stroke: "#7d6e60", "stroke-width": ".8", "class": "hostrock" });
-    r.__rock = kind; return r;
+    var f = el("text", { "class": "rockfacetxt", x: "0", y: "1.3", "text-anchor": "middle" });
+    g.appendChild(r); g.appendChild(f);
+    r.__rock = g.__rock = kind; g.__path = r; g.__face = f; return g;
   }
   /* A patch of grass you can touch (Chipper: "we have petting rocks now, so we
      should have touching grass"). It sits in the quietest spot near the middle. */
@@ -506,7 +518,7 @@
     var want = Math.min(6, 1 + Math.floor(replies / 12));
     for (; decoys < want; decoys++) {
       var m = { kind: "decoy", carriers: [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)], period: 11000 + decoys * 1700, off: 4000 + decoys * 2600, every: 3, recent: [], tilt: Math.random() * 30 - 15 };
-      m.rock = makeRock("decoy"); m.rock.__m = m; nameRock(m.rock, ROCKS[1 + decoys % (ROCKS.length - 1)]); gBeads.appendChild(m.rock);
+      m.rock = makeRock("decoy"); m.rock.__m = m.rock.__path.__m = m; nameRock(m.rock, ROCKS[1 + decoys % (ROCKS.length - 1)]); gBeads.appendChild(m.rock);
       var sp = pickSpot(m) || { ed: trails[0], s: .5 };
       m.ed = sp.ed; m.rockS = sp.s;
       crew.push(m);
@@ -1192,7 +1204,11 @@
     x.addEventListener("click", stopFollow);
     antCard.appendChild(x);
     antCard.appendChild(h("p", "who", "\uD83D\uDC1C " + (it.a.name ? it.a.name + ", " + W8[0].toLowerCase() : W8[0])));
-    if (it.a.row && it.a.row.name) antCard.appendChild(h("p", "born", "Born when " + it.a.row.name + " added " + (it.e && it.e.link ? "a connection" : it.a.row.kind === "flip" ? "a flip" : it.a.row.kind === "question" ? "a follow-up question" : "an answer") + (it.a.up ? " further along this trail." : " here.")));
+    // its birthday (Chipper): the day the thing it was born for was added
+    var bday = it.a.row && it.a.row.created_at ? new Date(it.a.row.created_at) : null;
+    var bdayTxt = bday && !isNaN(bday) ? "Born " + bday.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", when " : "Born when ";
+    if (!(it.a.row && it.a.row.name)) antCard.appendChild(h("p", "born", "One of the original crew, here since the map began on Sun, Dec 20."));
+    if (it.a.row && it.a.row.name) antCard.appendChild(h("p", "born", bdayTxt + it.a.row.name + " added " + (it.e && it.e.link ? "a connection" : it.a.row.kind === "flip" ? "a flip" : it.a.row.kind === "question" ? "a follow-up question" : "an answer") + (it.a.up ? " further along this trail." : " here.")));
     if (it.who === "zen" && it.a.zenHome) {
       // how this one turned gold, tied to the hill where it happened
       var zh = it.a.zenHome, job = h("p", "job"), pairs = zenLevel(zh);
@@ -1498,6 +1514,10 @@
     if (isRoot) { var hb = hostBox(n); if (hb) inner.appendChild(hb); var fs = flipSection(n); if (fs) inner.appendChild(fs); }
     var tr = trailsFor(n); if (tr) inner.appendChild(tr);
     var ec = echoesFor(n); if (ec) inner.appendChild(ec);
+    // draw your own connection from here to anything else on the map
+    var cx = h("button", "inline connectthis", "\u260d Connect this to something else on the map"); cx.type = "button";
+    cx.addEventListener("click", function () { connectMode(true); pickEnd(n); });
+    inner.appendChild(cx);
 
     if (follows.length) {
       inner.appendChild(h("span", "sub-eyebrow", "Follow-up questions"));
@@ -2313,13 +2333,25 @@
    ["sacred", "holy", "divine", "spirit", "spiritual"],
    ["cooperate", "cooperation", "collaborate", "collaboration", "together", "teamwork"]
   ].forEach(function (f) { f.forEach(function (w) { FAMILY[w] = "~" + f[0]; }); });
+  // everyday words that say nothing about what a reply means (Chipper: "enough" and
+  // "instead" were linking replies that had nothing to do with each other)
+  var ECHOSTOP = {};
+  ("enough instead really actually always never maybe might would could should think thought know knew want wants need needs "
+   + "something someone somewhere anything anyone everything everyone nothing kind kinds sort lot lots way ways time times "
+   + "thing things people person still already almost often usually sometimes perhaps pretty quite rather simply probably "
+   + "good great better best bad worse worst true truly sure feel feels felt seem seems seemed look looks looked mean means "
+   + "said says say saying tell told part whole else another others either neither without within around across along "
+   + "while where which whose whom what when why who because though although however therefore since unless whether "
+   + "first last next able unable going come comes came take takes took give gave keep keeps make made doing done "
+   + "yes okay just also even ever much many more most less least very same different another every each both").split(" ")
+    .forEach(function (w) { ECHOSTOP[w] = 1; });
   function echoWords(text) {
     var out = {}, shown = {};
     String(text || "").toLowerCase().replace(/[\u2018\u2019]/g, "'").split(/[^a-z'-]+/).forEach(function (w) {
       w = w.replace(/^['-]+|['-]+$/g, "");
-      if (w.length < 4 || STOPSET[w]) return;
+      if (w.length < 4 || STOPSET[w] || ECHOSTOP[w]) return;
       var s = FAMILY[w] || FAMILY[stem(w)];
-      if (!s) { s = stem(w); if (s.length < 4 || STOPSET[s]) return; if (s.length > 7) s = s.slice(0, 6); }
+      if (!s) { s = stem(w); if (s.length < 4 || STOPSET[s] || ECHOSTOP[s]) return; if (s.length > 7) s = s.slice(0, 6); }
       out[s] = 1; if (!shown[s]) shown[s] = w;
     });
     return { set: out, shown: shown };
@@ -2329,7 +2361,7 @@
   var echoes = [], echoKey = "";
   function refreshEchoes() {
     var cand = nodes.filter(echoable).map(function (n) { return { n: n, t: topOf(n), w: echoWords(n.data.body) }; });
-    var key = cand.map(function (c) { return c.n.id + (c.n.data.edited_at || ""); }).join(",");
+    var key = cand.map(function (c) { return c.n.id + (c.n.data.edited_at || ""); }).join(",") + "|" + linkRows.length;
     if (key === echoKey) return; echoKey = key;
     var df = {};
     cand.forEach(function (c) { Object.keys(c.w.set).forEach(function (s) { df[s] = (df[s] || 0) + 1; }); });
@@ -2342,6 +2374,9 @@
       var score = 0, rare = false;
       shared.forEach(function (s) { score += Math.log((N + 1) / df[s]); if (df[s] <= 3) rare = true; });
       if (score < 2.4 || !rare) continue;              // one everyday word in common isn't an echo
+      // one shared word is a coincidence; it takes two, or one shared idea from the word families
+      if (shared.length < 2 && shared[0].charAt(0) !== "~") continue;
+      if (linkEdges[pairKey(A.n.id, B.n.id)]) continue;  // already joined by hand: the ant trail says it
       shared.sort(function (x, y) { return df[x] - df[y]; });
       found.push({ a: A.n, b: B.n, score: score, words: shared.slice(0, 3).map(function (s) { return s.charAt(0) === "~" ? s.slice(1) : (A.w.shown[s] || s); }) });
     }
@@ -2376,7 +2411,7 @@
     if (!mine.length) return null;
     var box = h("div", "trails echobox");
     box.appendChild(h("span", "sub-eyebrow", "Echoes elsewhere"));
-    box.appendChild(h("p", "tip", "Someone here and someone under another statement used the same words. Matched by shared words, not AI."));
+    box.appendChild(h("p", "tip", "Suggestions: someone here and someone under another statement used the same words. Matched by shared words, not AI, so check they really connect."));
     var ul = h("ul", "trail-list");
     mine.forEach(function (e) {
       var here = (topOf(e.a) === n || e.a === n) ? e.a : e.b, there = here === e.a ? e.b : e.a, tt = topOf(there), li = h("li");
@@ -2386,6 +2421,10 @@
       li.appendChild(go);
       li.appendChild(h("small", null, " \u00b7 both say \u201c" + e.words.join("\u201d, \u201c") + "\u201d"));
       var q = h("p", "why"); q.appendChild(h("b", null, there.data.name + ": ")); q.appendChild(document.createTextNode(clip(there.data.body, 140))); li.appendChild(q);
+      // a suggestion a person can make real: it becomes a hand-drawn ant trail (Connect mode)
+      var mk = h("button", "inline echomake", "\u2192 Yes, these connect: make it an ant trail"); mk.type = "button";
+      mk.addEventListener("click", function () { connectMode(true); ask(here, there, e.words.join(", ")); });
+      li.appendChild(mk);
       ul.appendChild(li);
     });
     box.appendChild(ul);
@@ -2467,7 +2506,7 @@
       go.disabled = true; msg.textContent = "";
       localStorage.setItem("qmap:name", nm.value.trim());
       store.addLink({ a: A.id, b: B.id, name: nm.value, why: why.value }).then(function (r) {
-        addLinkRow(r);
+        addLinkRow(r); refreshEchoes();
         card.hidden = true; B.g.classList.remove("pick"); clearPick();
         // show the new trail on the grey map so people can see it took
         var le = linkEdges[pairKey(A.id, B.id)];
