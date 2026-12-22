@@ -444,6 +444,7 @@
   function rockBirthday(R) {
     if (R === ROCKS[0]) return "Born Sun, Dec 20, with the map.";
     if (R === ROCKS[1]) return "Born Sun, Dec 20, with the map. The first stray rock.";
+    if (START_ROCKS.indexOf(ROCKS.indexOf(R)) >= 0) return "Born Sun, Dec 20, with the map.";
     return R.bornTxt || "";
   }
   function makeRock(kind) {
@@ -543,7 +544,10 @@
      depends) and that side is at least two thirds of everyone who took a side
      there. At most 6 agreement rocks. Gerald, the first stray, stays. A new rock
      starts on that statement's own trail and its card says why it was made. */
-  var AGREE_MIN = 3, AGREE_SHARE = 2 / 3, AGREE_MAX = 6;
+  var AGREE_MIN = 3, AGREE_SHARE = 2 / 3;
+  // the board starts with five rocks (Chipper): Lucy plus these four strays.
+  // Agreement rocks take the names left over, in order, so at most four of them.
+  var START_ROCKS = [1, 2, 4, 5], AGREE_ROCKS = [3, 6, 7, 8], AGREE_MAX = AGREE_ROCKS.length;
   var STANCE_WORD = { agree: "Agree", disagree: "Disagree", depends: "It depends" };
   function agreements() {
     var out = [];
@@ -586,10 +590,10 @@
   var agreeHave = 0;
   function syncDecoys() {
     if (!trails.length) return;
-    if (!decoys) addDecoy(ROCKS[1]);   // Gerald, with the map since the start
+    if (!decoys) START_ROCKS.forEach(function (i) { addDecoy(ROCKS[i]); });   // Gerald, Ricky, Agnes, Mortimer
     var ag = agreements();
-    for (; agreeHave < ag.length && 2 + agreeHave < ROCKS.length; agreeHave++) {
-      var a = ag[agreeHave], R = ROCKS[2 + agreeHave], d = a.at ? new Date(a.at) : null;
+    for (; agreeHave < ag.length && agreeHave < AGREE_MAX; agreeHave++) {
+      var a = ag[agreeHave], R = ROCKS[AGREE_ROCKS[agreeHave]], d = a.at ? new Date(a.at) : null;
       R.why = agreeWhy(a);
       R.bornTxt = (d && !isNaN(d) ? "Born " + d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "Born") + " because people agreed: " + R.why;
       addDecoy(R, homeTrail(a.n), .72);
