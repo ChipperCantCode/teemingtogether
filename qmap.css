@@ -681,6 +681,12 @@ body.hosting .helpbtn{bottom:64px}
   .qpanel{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(255,251,244,.98)}
   .qtools button,.qmode,.helpbtn,.mousebtn,.qsearch,.antcard,.qstart{-webkit-backdrop-filter:none;backdrop-filter:none}
   .helpbtn,.mousebtn,.qtools button{background:rgba(255,255,255,.95)}
+  /* endless CSS animations on SVG shapes inside the moving map also flash on Android
+     (worst near the center, where the grass and gold stars sit). Phones get them still;
+     the grass still swishes once when you touch it. */
+  .qmap .grass .blade{animation:none}
+  .qmap .grass.touched .blade{animation:swish .9s ease-out 1}
+  .qmap .zenstar,.qmap .sky .tw,.qmap .realmcloud{animation:none}
 }
 .qpanel .foldback{margin:2px 0 16px}
 /* levels: a statement's replies tuck away until you open or zoom into it */

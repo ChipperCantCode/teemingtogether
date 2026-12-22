@@ -347,6 +347,7 @@
   function put(a, x, y, ang, op) {
     if (a.hold) return holdWiggle(a);
     a.x = x; a.y = y; a.ang = ang;
+    if (cull(a.c, x < view.x0 || x > view.x1 || y < view.y0 || y > view.y1)) return;
     a.c.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + ang.toFixed(1) + ") scale(" + a.sc + ")");
     a.c.setAttribute("opacity", op == null ? ".9" : op.toFixed(2));
   }
@@ -419,6 +420,7 @@
      should have touching grass"). It sits in the quietest spot near the middle. */
   var grassCount = 0; try { grassCount = parseInt(localStorage.getItem("qmap:grass"), 10) || 0; } catch (e) {}
   var GRASS_LINES = ["You touched grass. Well done.", "Grass, touched. Again.", "The grass appreciates you.", "This is a very small yard. Trees and forests are bigger, and they\u2019re out there too.", "You are now an expert grass toucher."];
+  var grassAt = null, grassG = null;
   var grass = (function () {
     var best = null, bestD = -1;
     for (var k = 0; k < 48; k++) {
@@ -428,6 +430,7 @@
       edges.forEach(function (e) { for (var f = .25; f < 1; f += .25) d = Math.min(d, Math.hypot(e.a.x0 + (e.b.x0 - e.a.x0) * f - x, e.a.y0 + (e.b.y0 - e.a.y0) * f - y) + 10); });
       if (d > bestD) { bestD = d; best = { x: x, y: y }; }
     }
+    grassAt = best;
     var g = el("g", { "class": "grass", transform: "translate(" + best.x.toFixed(1) + " " + best.y.toFixed(1) + ") scale(1.5)" });
     var hit = el("ellipse", { cx: 0, cy: -4, rx: 22, ry: 12, fill: "transparent" }); g.appendChild(hit);
     g.appendChild(el("ellipse", { cx: 0, cy: 1, rx: 19, ry: 3.2, fill: "#6f9b2f", opacity: ".25" }));
@@ -441,7 +444,7 @@
     var lbl = el("text", { x: 0, y: 11, "text-anchor": "middle", "class": "grasslbl" }); lbl.textContent = "touch me"; g.appendChild(lbl);
     var t = el("title"); t.textContent = "A patch of grass. Touch it."; g.appendChild(t);
     [g].concat([].slice.call(g.childNodes)).forEach(function (c) { c.__grass = true; });
-    gEdges.appendChild(g);
+    gEdges.appendChild(g); grassG = g;
     return g;
   })();
   function touchGrass() {
@@ -832,6 +835,12 @@
     var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y;
     return { cx: mx - dy * bend, cy: my + dx * bend };
   }
+  var view = { x0: -1e9, x1: 1e9, y0: -1e9, y1: 1e9 };
+  // hide an element that's off screen (and say so), touching the DOM only when that changes
+  function cull(elm, out) {
+    if (elm._out !== out) { elm._out = out; if (out) elm.setAttribute("visibility", "hidden"); else elm.removeAttribute("visibility"); }
+    return out;
+  }
   function frame(t) {
     requestAnimationFrame(frame);
     if (document.hidden) return;
@@ -839,6 +848,10 @@
     var e = reduce ? 1 : (t < slowCamUntil ? .03 : .12); // the opening glide is slower
     cam.x += (goal.x - cam.x) * e; cam.y += (goal.y - cam.y) * e; cam.k += (goal.k - cam.k) * e;
     world.setAttribute("transform", "translate(" + W / 2 + " " + H / 2 + ") scale(" + cam.k + ") translate(" + -cam.x + " " + -cam.y + ")");
+    // what's on screen, in map units, with a margin so things slide in already drawn
+    var mg = 40 + 120 / cam.k;
+    view.x0 = cam.x - W / 2 / cam.k - mg; view.x1 = cam.x + W / 2 / cam.k + mg;
+    view.y0 = cam.y - H / 2 / cam.k - mg; view.y1 = cam.y + H / 2 / cam.k + mg;
     foldTick(t);
     nodes.forEach(function (n) {
       if (n.grow < 1) n.grow = Math.min(1, n.grow + .03);
@@ -849,11 +862,17 @@
         tx = n.parent.x + (tx - n.parent.x0) * ease; ty = n.parent.y + (ty - n.parent.y0) * ease;
       }
       if (!frozen) { n.x = tx; n.y = ty; }
+      // Chipper: zoomed in, don't draw what's off screen (phones flashed trying to paint it all)
+      var rr = (n.r || 10) * 4;
+      if (cull(n.g, n.x + rr < view.x0 || n.x - rr > view.x1 || n.y + rr < view.y0 || n.y - rr > view.y1)) return;
       n.g.setAttribute("transform", "translate(" + n.x.toFixed(1) + " " + n.y.toFixed(1) + ")" + (n === highlight && n.kind === "ans" ? " scale(1.8)" : n.bud && !n.open ? " scale(.42)" : n.bud && n.grow < 1 ? " scale(" + (.42 + .58 * ease).toFixed(2) + ")" : "") + flipScale(n, t));
     });
-    nodes.forEach(function (n) { if (n.cloud && n.cloud.style.display !== "none") { n.cloud.setAttribute("cx", (n.x + n.cdx).toFixed(1)); n.cloud.setAttribute("cy", (n.y + n.cdy).toFixed(1)); } });
+    nodes.forEach(function (n) { if (n.cloud && n.cloud.style.display !== "none" && !cull(n.cloud, n.x + 260 < view.x0 || n.x - 260 > view.x1 || n.y + 260 < view.y0 || n.y - 260 > view.y1)) { n.cloud.setAttribute("cx", (n.x + n.cdx).toFixed(1)); n.cloud.setAttribute("cy", (n.y + n.cdy).toFixed(1)); } });
     edges.forEach(function (ed) {
       var a = ed.a, b = ed.b, q = quad(a, b, ed.bend);
+      var out = Math.max(a.x, b.x, q.cx) < view.x0 || Math.min(a.x, b.x, q.cx) > view.x1 || Math.max(a.y, b.y, q.cy) < view.y0 || Math.min(a.y, b.y, q.cy) > view.y1;
+      cull(ed.p, out);
+      if (out) { ed.beads.forEach(function (bd) { if (!bd.hold) cull(bd.c, true); }); return; }
       ed.p.setAttribute("d", "M" + a.x.toFixed(1) + " " + a.y.toFixed(1) + "Q" + q.cx.toFixed(1) + " " + q.cy.toFixed(1) + " " + b.x.toFixed(1) + " " + b.y.toFixed(1));
       ed.beads.forEach(function (bd) {
         var s = reduce ? bd.off : (t * bd.sp + bd.off) % 1;
@@ -876,6 +895,7 @@
         if ((b.bud && !b.open) || b.hideAnts || ed.lodOff) { bd.c.setAttribute("opacity", "0"); return; }
         if (bd.hold) { holdWiggle(bd); return; }
         bd.x = x; bd.y = y;
+        if (cull(bd.c, x < view.x0 || x > view.x1 || y < view.y0 || y > view.y1)) return;
         if (bd.ant) {
           var tx = 2 * u * (q.cx - a.x) + 2 * s * (b.x - q.cx), ty = 2 * u * (q.cy - a.y) + 2 * s * (b.y - q.cy);
           var ang = Math.atan2(ty, tx) * 180 / Math.PI + ((bd.dither ? dirFlip : bd.back) ? 180 : 0);
@@ -890,6 +910,7 @@
         }
       });
     });
+    if (grassG) cull(grassG, grassAt.x + 40 < view.x0 || grassAt.x - 40 > view.x1 || grassAt.y + 30 < view.y0 || grassAt.y - 30 > view.y1);
     if (!frozen) crewFrame(t);   // Connect mode is its own calm mode: no ants
     drawEchoes();
     if (!(fc++ % 8)) keepLabelsOnScreen();
