@@ -92,12 +92,15 @@
     leaf.appendChild(el("path", { d: "M2.6-1.5L9-6", stroke: "#5c8a22", "stroke-width": ".35" }));
     d.appendChild(leaf);
     // an enlightened ant: gold, with a soft glow around it
-    var zf = el("filter", { id: "zenglow", x: "-200%", y: "-200%", width: "500%", height: "500%" });
-    zf.appendChild(el("feGaussianBlur", { stdDeviation: "2.2" }));
-    d.appendChild(zf);
+    // the glow is a gradient, not a blur filter: blurring moving ants every frame made
+    // phones flash once zoomed in close, where each glow covers much of the screen
+    var zg = el("radialGradient", { id: "zenglow" });
+    zg.appendChild(el("stop", { offset: "0", "stop-color": "#ffd76a", "stop-opacity": ".75" }));
+    zg.appendChild(el("stop", { offset: ".45", "stop-color": "#fff1c2", "stop-opacity": ".45" }));
+    zg.appendChild(el("stop", { offset: "1", "stop-color": "#fff1c2", "stop-opacity": "0" }));
+    d.appendChild(zg);
     var zen = el("g", { id: "zenant" });
-    zen.appendChild(el("circle", { r: "11", fill: "#fff1c2", opacity: ".5", filter: "url(#zenglow)" }));
-    zen.appendChild(el("circle", { r: "6", fill: "#ffd76a", opacity: ".6", filter: "url(#zenglow)" }));
+    zen.appendChild(el("circle", { r: "14", fill: "url(#zenglow)" }));
     zen.appendChild(el("path", { d: "M-1 0L-2.6-2.7M-1 0L-2.6 2.7M0 0L-.2-3M0 0L-.2 3M1 0L2.5-2.5M1 0L2.5 2.5M3 -.6L4.6-2M3 .6L4.6 2", stroke: "#b07a1a", "stroke-width": ".55", fill: "none", "stroke-linecap": "round" }));
     zen.appendChild(el("ellipse", { cx: "-3.3", cy: "0", rx: "2.5", ry: "1.75", fill: "#e8b04a" }));
     zen.appendChild(el("ellipse", { cx: "0", cy: "0", rx: "1.5", ry: "1", fill: "#e8b04a" }));
@@ -974,7 +977,7 @@
     });
     nodes.forEach(function (n) {
       if (!n.lbl || n.hidden) return;
-      if (n.lodOff) { n.lbl.classList.add("lblhide"); return; }
+      if (n.lodOff) { hideLbl(n, true); return; }
       if (n.lw == null) { try { n.lw = n.lbl.getComputedTextLength(); n.fs = parseFloat(getComputedStyle(n.lbl).fontSize) || 18; } catch (e) { n.lw = 0; } if (!n.lw) { n.lw = null; return; } }
       var gs = n.bud && !n.open ? .42 : 1;                       // closed seeds are drawn at 42%
       var rel = Math.max(0, Math.min(3, rankOf(n) - focus));
@@ -991,9 +994,9 @@
         n.lbl.setAttribute("x", (want * (n.r + 11) / ls).toFixed(1));
       }
       var nearSel = n === selected || n === highlight || (selected && (n.parent === selected || selected.parent === n));
-      if (n.bud && !n.open && deep < 1.8) { n.lbl.classList.remove("lblhide"); return; }
+      if (n.bud && !n.open && deep < 1.8) { hideLbl(n, false); return; }
       // level of detail: two levels below the heading show at first, deeper ones as you zoom in
-      if (!nearSel && !n.isFlip && rel >= 2 && deep < 1.6 && (n.kind === "fq" || n.kind === "ans")) { n.lbl.classList.add("lblhide"); return; }
+      if (!nearSel && !n.isFlip && rel >= 2 && deep < 1.6 && (n.kind === "fq" || n.kind === "ans")) { hideLbl(n, true); return; }
       var hgt = px, x0 = want > 0 ? sx + gap : sx - gap - w;
       list.push({ n: n, x0: x0 - 3, x1: x0 + w + 3, y0: sy - hgt * .75, y1: sy + hgt * .45,
         p: nearSel ? -1 : rankOf(n) + (n.isFlip ? -.5 : 0) });
@@ -1017,10 +1020,13 @@
         if (D.n !== L.n && L.x0 - m < D.x1 && L.x1 + m > D.x0 && L.y0 - m < D.y1 && L.y1 + m > D.y0) { hit = true; break; }
       }
       if (!hit && !off) placed.push(L);
-      L.n.lbl.classList.toggle("lblhide", hit || off);
+      hideLbl(L.n, hit || off);
     });
   }
 
+  // touch the label's class only when it really changes: rewriting it every frame
+  // makes phones restyle the whole map 60 times a second
+  function hideLbl(n, on) { if (n.lblOff !== on) { n.lblOff = on; n.lbl.classList.toggle("lblhide", on); } }
   /* ---------- pan, zoom, tap ---------- */
   var pts = {}, drag = null, pinch = null; var rockTaps = [];
   var toastEl = null, toastT = 0;
