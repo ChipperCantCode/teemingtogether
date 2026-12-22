@@ -443,14 +443,8 @@
   function rockOpen(R) { return !!(rockCard && !rockCard.hidden && rockCard.__R === R); }
   function rockBirthday(R) {
     if (R === ROCKS[0]) return "Born Sun, Dec 20, with the map.";
-    var k = -1; for (var i = 1; i < ROCKS.length; i++) if (ROCKS[i] === R) k = i - 1;
-    if (k < 0) return "";
-    if (k === 0) return "Born Sun, Dec 20, with the map. The first stray rock.";
-    var rs = nodes.filter(function (n) { return (n.kind === "ans" || n.kind === "fq") && n.data && n.data.created_at; })
-      .map(function (n) { return n.data.created_at; }).sort();
-    var iso = rs[12 * k - 1]; if (!iso) return "";
-    var d = new Date(iso);
-    return "Born " + d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", when the class added its " + (12 * k) + "th reply.";
+    if (R === ROCKS[1]) return "Born Sun, Dec 20, with the map. The first stray rock.";
+    return R.bornTxt || "";
   }
   function makeRock(kind) {
     var g = el("g", { "class": "rockg" });
@@ -543,16 +537,62 @@
     crew.push({ kind: "heist", ed: heist, rock: rock, victim: victim, thief: thief, carriers: carriers, rockS: .6, period: 15000, off: 0, every: 4, recent: [] });
   }
   var decoys = 0;
+  /* Rocks come from agreement (Chipper, Dec 22): the opposite of the gold ants,
+     which come from disagreement. A statement or question grows a rock when at
+     least 3 different people take the same side on it (agree, disagree or it
+     depends) and that side is at least two thirds of everyone who took a side
+     there. At most 6 agreement rocks. Gerald, the first stray, stays. A new rock
+     starts on that statement's own trail and its card says why it was made. */
+  var AGREE_MIN = 3, AGREE_SHARE = 2 / 3, AGREE_MAX = 6;
+  var STANCE_WORD = { agree: "Agree", disagree: "Disagree", depends: "It depends" };
+  function agreements() {
+    var out = [];
+    nodes.forEach(function (n) {
+      var by = {}, all = {};
+      (kids[n.id] || []).forEach(function (r) {
+        if (r.kind === "question" || !STANCE_WORD[r.stance]) return;
+        var who = (r.name || "").trim(), key = who ? who.toLowerCase() : "anon:" + r.id;
+        all[key] = 1;
+        var b = by[r.stance] = by[r.stance] || { list: [], seen: {} };
+        if (!b.seen[key]) { b.seen[key] = 1; b.list.push({ who: who || "someone", at: r.created_at || "" }); }
+      });
+      var tot = Object.keys(all).length;
+      Object.keys(by).forEach(function (st) {
+        var l = by[st].list.slice().sort(function (a, b) { return a.at < b.at ? -1 : 1; });
+        if (l.length >= AGREE_MIN && l.length / tot >= AGREE_SHARE) out.push({ n: n, stance: st, people: l, at: l[AGREE_MIN - 1].at });
+      });
+    });
+    return out.sort(function (a, b) { return a.at < b.at ? -1 : 1; }).slice(0, AGREE_MAX);
+  }
+  function agreeWhy(a) {
+    var names = a.people.map(function (p) { return p.who; });
+    var said = names.length > 3 ? names.slice(0, 3).join(", ") + " and " + (names.length - 3) + " more" : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+    var what = a.n.kind === "q" ? (a.n.short || a.n.label) : (nodeText(a.n) || a.n.label || "");
+    if (what.length > 70) what = what.slice(0, 68) + "\u2026";
+    return said + " all said \u201c" + STANCE_WORD[a.stance] + "\u201d to \u201c" + what + "\u201d.";
+  }
+  function homeTrail(n) {
+    var e = null; trails.forEach(function (t) { if (!e && t.b === n) e = t; });
+    if (!e) trails.forEach(function (t) { if (!e && t.a === n) e = t; });
+    return e;
+  }
+  function addDecoy(R, ed, s) {
+    var m = { kind: "decoy", carriers: [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)], period: 11000 + decoys * 1700, off: 4000 + decoys * 2600, every: 3, recent: [], tilt: Math.random() * 30 - 15 };
+    m.rock = makeRock("decoy"); m.rock.__m = m.rock.__path.__m = m; nameRock(m.rock, R); gBeads.appendChild(m.rock);
+    var sp = ed ? { ed: ed, s: s } : (pickSpot(m) || { ed: trails[0], s: .5 });
+    m.ed = sp.ed; m.rockS = sp.s;
+    crew.push(m); decoys++;
+  }
+  var agreeHave = 0;
   function syncDecoys() {
     if (!trails.length) return;
-    var replies = nodes.filter(function (n) { return n.kind === "ans" || n.kind === "fq"; }).length;
-    var want = Math.min(6, 1 + Math.floor(replies / 12));
-    for (; decoys < want; decoys++) {
-      var m = { kind: "decoy", carriers: [antUse("#ant", 1.2), antUse("#ant", 1.2), antUse("#ant", 1.2)], period: 11000 + decoys * 1700, off: 4000 + decoys * 2600, every: 3, recent: [], tilt: Math.random() * 30 - 15 };
-      m.rock = makeRock("decoy"); m.rock.__m = m.rock.__path.__m = m; nameRock(m.rock, ROCKS[1 + decoys % (ROCKS.length - 1)]); gBeads.appendChild(m.rock);
-      var sp = pickSpot(m) || { ed: trails[0], s: .5 };
-      m.ed = sp.ed; m.rockS = sp.s;
-      crew.push(m);
+    if (!decoys) addDecoy(ROCKS[1]);   // Gerald, with the map since the start
+    var ag = agreements();
+    for (; agreeHave < ag.length && 2 + agreeHave < ROCKS.length; agreeHave++) {
+      var a = ag[agreeHave], R = ROCKS[2 + agreeHave], d = a.at ? new Date(a.at) : null;
+      R.why = agreeWhy(a);
+      R.bornTxt = (d && !isNaN(d) ? "Born " + d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "Born") + " because people agreed: " + R.why;
+      addDecoy(R, homeTrail(a.n), .72);
     }
   }
   heat(); syncDecoys();
