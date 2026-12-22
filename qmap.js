@@ -725,7 +725,9 @@
     if (t) { t.textContent = n.short || n.label; t.setAttribute("fill", n.color); n.g.setAttribute("aria-label", n.label); }
     if (n.kind === "ans" && c) { c.setAttribute("fill", n.color); if (tt) tt.textContent = n.label; }
   }
-  function parentKey(r) { return r.parent_id ? "r:" + r.parent_id : r.question_id === "center" ? "center" : "q:" + r.question_id; }
+  function parentKey(r) { return r.parent_id ? "r:" + r.parent_id : r.question_id === "center" ? "center" : r.question_id.indexOf("branch-") === 0 ? "b:" + r.question_id.slice(7) : "q:" + r.question_id; }
+  // what a root node is called in the database: a statement id, "center", or "branch-<id>" (Chipper, Dec 22)
+  function qidOf(root) { return root.kind === "branch" ? "branch-" + root.data.id : root.data.id; }
   function addRow(r, fresh) {
     var p = byId[parentKey(r)];
     if (!p) return false;
@@ -736,9 +738,9 @@
     var pos = childPos(p, kids[p.id].length - 1, isQ ? "fq" : "ans");
     var L = look(r, p);
     var n = addNode({
-      id: "r:" + r.id, kind: isQ ? "fq" : "ans", x0: pos.x, y0: pos.y, r: p.kind === "center" ? 11 : isQ ? 7.5 : 5.2, fresh: fresh,
+      id: "r:" + r.id, kind: isQ ? "fq" : "ans", x0: pos.x, y0: pos.y, r: p.kind === "center" ? 11 : p.kind === "branch" ? 9 : isQ ? 7.5 : 5.2, fresh: fresh,
       color: L.color, label: L.label, short: L.short,
-      data: r, parent: p, root: p.kind === "q" || p.kind === "center" ? p : p.root, big: p.kind === "center"
+      data: r, parent: p, root: p.kind === "q" || p.kind === "center" || p.kind === "branch" ? p : p.root, big: p.kind === "center"
     });
     var ne = addEdge(p, n);
     if (p.realm) { n.realm = ne.realm = p.realm; }
@@ -913,7 +915,7 @@
   function topOf(n) {
     for (var x = n, i = 0; x && i < 40; i++, x = x.parent) {
       if (x.kind === "q" || x.isFlip) return x;
-      if (x.parent && x.parent.kind === "center" && x.kind === "fq") return x;   // big questions are their own level
+      if (x.parent && (x.parent.kind === "center" || x.parent.kind === "branch") && x.kind === "fq") return x;   // big and branch questions are their own level
       if (x.kind === "branch" || x.kind === "center") return null;
     }
     return null;
@@ -925,7 +927,7 @@
       // zoomed in on something: open whichever statement is nearest the middle of the screen
       var best = 1e9;
       nodes.forEach(function (n) {
-        if ((n.kind !== "q" && !(n.kind === "fq" && n.parent === center)) || n.hidden || (n.bud && !n.open)) return;
+        if ((n.kind !== "q" && !(n.kind === "fq" && (n.parent === center || n.parent.kind === "branch"))) || n.hidden || (n.bud && !n.open)) return;
         var d = Math.hypot(n.x - cam.x, n.y - cam.y) * cam.k; if (d < best && d < Math.min(W, H) * .45) { best = d; f = n; }
       });
     }
@@ -1372,6 +1374,13 @@
     }
     inner.appendChild(h("span", "sub-eyebrow", "Tendrils"));
     inner.appendChild(tendrils(b.questions.map(function (q) { return { label: q.text, node: byId["q:" + q.id], count: countAll("q:" + q.id) }; })));
+    // Chipper: the branch level takes new questions too, not just Tamsin's statements
+    var mine = kids[n.id] || [];
+    inner.appendChild(h("span", "sub-eyebrow", "Questions for this branch"));
+    inner.appendChild(h("p", "note big-help", "Got a question that belongs with " + b.title + " but isn\u2019t about one statement? Ask it here and it grows right off this branch."));
+    var brf = replyForm(n, n, false);
+    inner.appendChild(brf.callBox); inner.appendChild(brf);
+    if (mine.length) inner.appendChild(tendrils(mine.map(function (r) { return { label: r.body, node: byId["r:" + r.id], count: countAll("r:" + r.id) }; })));
     var tr = trailsFor(n); if (tr) inner.appendChild(tr);
   }
 
@@ -1388,7 +1397,7 @@
       if (r.body) inner.appendChild(h("h2", "ans-body", r.body));
       var on = h("p", "asked");
       on.appendChild(document.createTextNode("In reply to "));
-      var up = h("button", "inline", n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
+      var up = h("button", "inline", n.parent.kind === "branch" ? n.parent.data.title : n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
       up.type = "button"; up.addEventListener("click", function () { select(n.parent, true); });
       on.appendChild(up);
       inner.appendChild(on);
@@ -1402,7 +1411,7 @@
     } else if (!n.isFlip) {
       var by = h("p", "asked");
       by.appendChild(document.createTextNode("Asked by " + r.name + ", " + ago(r.created_at) + ", on "));
-      var back = h("button", "inline", n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
+      var back = h("button", "inline", n.parent.kind === "branch" ? n.parent.data.title : n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
       back.type = "button"; back.addEventListener("click", function () { select(n.parent, true); });
       by.appendChild(back);
       if (r.edited_at) by.appendChild(document.createTextNode(" (edited)"));
@@ -1508,7 +1517,7 @@
 
   /* ---------- what people said on the call ---------- */
   var QTEXT = {};
-  Q.branches.forEach(function (b) { b.questions.forEach(function (q) { QTEXT[q.id] = q; }); });
+  Q.branches.forEach(function (b) { QTEXT["branch-" + b.id] = { text: b.title + " (a new question for the whole branch)", short: b.title, branch: true }; b.questions.forEach(function (q) { QTEXT[q.id] = q; }); });
   var CALL = "the Dec 20 call";
   /* A quiet "details" link under a reply that came from the call */
   function origin(r) {
@@ -1571,6 +1580,7 @@
     var c = h("option", null, "Big questions (center)"); c.value = "center"; sel.appendChild(c);
     Q.branches.forEach(function (b) {
       var g = h("optgroup"); g.label = b.title;
+      var bo = h("option", null, "\u2605 " + b.title + " (new question for the whole branch)"); bo.value = "branch-" + b.id; g.appendChild(bo);
       b.questions.forEach(function (q) { var o = h("option", null, q.short || q.text); o.value = q.id; g.appendChild(o); });
       sel.appendChild(g);
     });
@@ -1682,7 +1692,7 @@
       pick.forEach(function (it) {
         chain = chain.then(function () {
           return store.add({
-            question_id: it.where.value, parent_id: null, kind: it.where.value === "center" ? "question" : it.d.kind, name: Nm,
+            question_id: it.where.value, parent_id: null, kind: it.where.value === "center" || it.where.value.indexOf("branch-") === 0 ? "question" : it.d.kind, name: Nm,
             stance: it.d.kind === "answer" && it.where.value !== "center" && (QTEXT[it.where.value] || {}).stance ? it.d.stance : null, body: it.ta.value,
             draft_id: it.d.id, source: it.d.source, source_at: it.d.source_at, origin: it.d.origin
           }).then(function (row) { added.push(row); }, function () {});
@@ -1744,7 +1754,7 @@
   }
 
   function replyForm(n, root, stanceOK) {
-    var bigQ = n.kind === "center";
+    var bigQ = n.kind === "center" || n.kind === "branch", atBranch = n.kind === "branch";
     var mode = bigQ ? "question" : "answer", chosen = null;
     var form = h("form", "qform");
     var modes = h("div", "modes"), stBox = h("div", "stances");
@@ -1778,8 +1788,8 @@
     form.appendChild(stBox);
     name.placeholder = "Your first name"; name.maxLength = 40; name.autocomplete = "given-name";
     name.value = localStorage.getItem("qmap:name") || "";
-    text.placeholder = bigQ ? "Your big question\u2026" : stanceOK ? "Say why\u2026" : "Your answer\u2026"; text.maxLength = bigQ ? 300 : 2000;
-    if (bigQ) btn.textContent = "Ask your big question";
+    text.placeholder = atBranch ? "Your question for " + n.data.title + "\u2026" : bigQ ? "Your big question\u2026" : stanceOK ? "Say why\u2026" : "Your answer\u2026"; text.maxLength = bigQ ? 300 : 2000;
+    if (bigQ) btn.textContent = atBranch ? "Add your question" : "Ask your big question";
     btn.type = "submit";
     var msg = h("p", "msg", store.shared ? "" : "Preview mode: replies are saved in this browser only.");
     var geoPick = GEO.on && stanceOK ? GEO.picker() : null;
@@ -1806,7 +1816,7 @@
       btn.disabled = true; msg.className = "msg"; msg.textContent = "Saving\u2026";
       localStorage.setItem("qmap:name", name.value.trim());
       store.add({
-        question_id: root.data.id, parent_id: n.kind === "q" || bigQ ? null : n.data.id, kind: mode,
+        question_id: qidOf(root), parent_id: n.kind === "q" || bigQ ? null : n.data.id, kind: mode,
         name: name.value, stance: mode === "answer" ? chosen : null, body: body,
         geometry: mode === "answer" && geoPick ? geoPick.get() : null
       }).then(function (row) {
@@ -1848,7 +1858,7 @@
     add.addEventListener("click", function () {
       var t = ta.value.trim(); if (!t) { ta.focus(); return; }
       add.disabled = true;
-      store.add({ question_id: root.data.id, parent_id: row.id, kind: "answer", name: row.name, stance: null, body: ask + " " + t })
+      store.add({ question_id: qidOf(root), parent_id: row.id, kind: "answer", name: row.name, stance: null, body: ask + " " + t })
         .then(function (r2) { ingest([r2], true); render(row.id); })
         .catch(function () { add.disabled = false; });
     });
