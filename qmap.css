@@ -688,3 +688,7 @@ body.hosting .helpbtn{bottom:64px}
 .qmap .lodoff{opacity:0!important;pointer-events:none!important}
 .qmap .edges path{transition:opacity .45s}
 .qmap.zoomdeep .node.bud .lbl.lblhide{opacity:0}
+/* echo threads: same words said under different statements (Dec 22) */
+.qmap .echoes path{pointer-events:none;transition:opacity .4s}
+.qmap.connecting .echoes{display:none}
+.qpanel .echobox .tip{font-size:.8em;opacity:.7;margin:.1em 0 .4em}
