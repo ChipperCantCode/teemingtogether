@@ -771,7 +771,7 @@
       });
     }
     if (added) {
-      heat(); applyRealms(); syncDecoys(); syncZen(); syncWander(); lodDirty = true;
+      heat(); applyRealms(); syncDecoys(); syncZen(); syncWander(); lodDirty = true; refreshEchoes();
       if (frozen && card.hidden) drawSugg();   // new replies can mean new suggestions
       if (fresh) rs.forEach(function (r) { var n = byId["r:" + r.id]; if (n && beacons.length < 3) beacons.push(n); });
     }
@@ -886,6 +886,7 @@
       });
     });
     if (!frozen) crewFrame(t);   // Connect mode is its own calm mode: no ants
+    drawEchoes();
     if (!(fc++ % 8)) keepLabelsOnScreen();
   }
   /* Near the screen edge a label flips to the other side of its node, so
@@ -1460,6 +1461,7 @@
     inner.appendChild(rf);
     if (isRoot) { var hb = hostBox(n); if (hb) inner.appendChild(hb); var fs = flipSection(n); if (fs) inner.appendChild(fs); }
     var tr = trailsFor(n); if (tr) inner.appendChild(tr);
+    var ec = echoesFor(n); if (ec) inner.appendChild(ec);
 
     if (follows.length) {
       inner.appendChild(h("span", "sub-eyebrow", "Follow-up questions"));
@@ -2247,6 +2249,106 @@
       li.appendChild(go);
       li.appendChild(h("small", null, " \u00b7 drawn by " + e.rows.length + (e.rows.length === 1 ? " person" : " people")));
       e.rows.forEach(function (r) { if (r.why) { var q = h("p", "why"); q.appendChild(h("b", null, r.name + ": ")); q.appendChild(document.createTextNode(r.why)); li.appendChild(q); } });
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    return box;
+  }
+
+  /* ---------- echo threads (Chipper, Dec 22) ----------
+     When two people say the same thing under different statements, a faint dotted
+     thread links them. No AI: replies are compared by the words they share, with
+     word endings trimmed ("pollinators" = "pollination") and a short hand-made list
+     of word families (feed / nourish / nutrient). A rare shared word counts more than
+     a common one. Paraphrases with no words in common are missed on purpose:
+     those are for people to link by hand in Connect mode. */
+  var ECHO = "#a58bd6";
+  var FAMILY = {};
+  [["feed", "fed", "nourish", "nourishment", "nutrient", "nutrients", "nutrition", "food", "hungry"],
+   ["grow", "grows", "growth", "growing", "flourish", "flower", "flowering", "bloom"],
+   ["trust", "trusted", "trusting", "trustworthy"],
+   ["parasite", "parasitic", "parasitism", "extract", "extractive", "exploit", "exploitative"],
+   ["gift", "gifts", "gifting", "give", "giving", "generous", "generosity"],
+   ["waste", "wasteful", "trash", "garbage", "landfill", "detritus", "compost"],
+   ["money", "funding", "fund", "funds", "income", "capital", "profit"],
+   ["control", "authority", "hierarchy", "command", "authoritarian", "top-down"],
+   ["community", "communities", "tribe", "village", "neighbors"],
+   ["sacred", "holy", "divine", "spirit", "spiritual"],
+   ["cooperate", "cooperation", "collaborate", "collaboration", "together", "teamwork"]
+  ].forEach(function (f) { f.forEach(function (w) { FAMILY[w] = "~" + f[0]; }); });
+  function echoWords(text) {
+    var out = {}, shown = {};
+    String(text || "").toLowerCase().replace(/[\u2018\u2019]/g, "'").split(/[^a-z'-]+/).forEach(function (w) {
+      w = w.replace(/^['-]+|['-]+$/g, "");
+      if (w.length < 4 || STOPSET[w]) return;
+      var s = FAMILY[w] || FAMILY[stem(w)];
+      if (!s) { s = stem(w); if (s.length < 4 || STOPSET[s]) return; if (s.length > 7) s = s.slice(0, 6); }
+      out[s] = 1; if (!shown[s]) shown[s] = w;
+    });
+    return { set: out, shown: shown };
+  }
+  function echoable(n) { return (n.kind === "ans" || n.kind === "fq") && !n.isFlip && !n.hidden && n.data && n.data.body && topOf(n); }
+  var gEcho = el("g", { "class": "echoes" }); world.insertBefore(gEcho, gEdges);
+  var echoes = [], echoKey = "";
+  function refreshEchoes() {
+    var cand = nodes.filter(echoable).map(function (n) { return { n: n, t: topOf(n), w: echoWords(n.data.body) }; });
+    var key = cand.map(function (c) { return c.n.id + (c.n.data.edited_at || ""); }).join(",");
+    if (key === echoKey) return; echoKey = key;
+    var df = {};
+    cand.forEach(function (c) { Object.keys(c.w.set).forEach(function (s) { df[s] = (df[s] || 0) + 1; }); });
+    var N = cand.length, found = [];
+    for (var i = 0; i < N; i++) for (var j = i + 1; j < N; j++) {
+      var A = cand[i], B = cand[j];
+      if (A.t === B.t) continue;                       // same statement: that's a conversation, not an echo
+      var shared = Object.keys(A.w.set).filter(function (s) { return B.w.set[s]; });
+      if (!shared.length) continue;
+      var score = 0, rare = false;
+      shared.forEach(function (s) { score += Math.log((N + 1) / df[s]); if (df[s] <= 3) rare = true; });
+      if (score < 2.4 || !rare) continue;              // one everyday word in common isn't an echo
+      shared.sort(function (x, y) { return df[x] - df[y]; });
+      found.push({ a: A.n, b: B.n, score: score, words: shared.slice(0, 3).map(function (s) { return s.charAt(0) === "~" ? s.slice(1) : (A.w.shown[s] || s); }) });
+    }
+    found.sort(function (x, y) { return y.score - x.score; });
+    var per = {}, keep = [];
+    found.forEach(function (e) {
+      if (keep.length >= 14 || (per[e.a.id] || 0) >= 2 || (per[e.b.id] || 0) >= 2) return;
+      per[e.a.id] = (per[e.a.id] || 0) + 1; per[e.b.id] = (per[e.b.id] || 0) + 1; keep.push(e);
+    });
+    gEcho.textContent = "";
+    echoes = keep.map(function (e) {
+      e.p = el("path", { "class": "echo", fill: "none", stroke: ECHO, "stroke-width": "1.3", "stroke-dasharray": "1 5", "stroke-linecap": "round", opacity: "0" });
+      e.p.appendChild(el("title")).textContent = "Echo: both mention " + e.words.join(", ");
+      e.bend = (e.a.id < e.b.id ? 1 : -1) * .22;
+      gEcho.appendChild(e.p);
+      return e;
+    });
+  }
+  function shownEnd(n) { return n.lodOff ? topOf(n) : n; }    // a tucked-away reply echoes from its statement
+  function drawEchoes() {
+    echoes.forEach(function (e) {
+      var a = shownEnd(e.a), b = shownEnd(e.b);
+      if (!a || !b || a === b || a.hidden || b.hidden || (a.bud && !a.open) || (b.bud && !b.open)) { e.p.setAttribute("opacity", "0"); return; }
+      var q = quad(a, b, e.bend), lit = selected && (topOf(selected) === topOf(e.a) || topOf(selected) === topOf(e.b) || selected === e.a || selected === e.b);
+      e.p.setAttribute("d", "M" + a.x.toFixed(1) + " " + a.y.toFixed(1) + "Q" + q.cx.toFixed(1) + " " + q.cy.toFixed(1) + " " + b.x.toFixed(1) + " " + b.y.toFixed(1));
+      e.p.setAttribute("opacity", lit ? ".85" : ".32");
+      e.p.setAttribute("stroke-width", lit ? "2" : "1.3");
+    });
+  }
+  function echoesFor(n) {
+    var mine = echoes.filter(function (e) { return topOf(e.a) === n || topOf(e.b) === n || e.a === n || e.b === n; });
+    if (!mine.length) return null;
+    var box = h("div", "trails echobox");
+    box.appendChild(h("span", "sub-eyebrow", "Echoes elsewhere"));
+    box.appendChild(h("p", "tip", "Someone here and someone under another statement used the same words. Matched by shared words, not AI."));
+    var ul = h("ul", "trail-list");
+    mine.forEach(function (e) {
+      var here = (topOf(e.a) === n || e.a === n) ? e.a : e.b, there = here === e.a ? e.b : e.a, tt = topOf(there), li = h("li");
+      li.appendChild(document.createTextNode(here.data.name + " here and " + there.data.name + " under "));
+      var go = h("button", "inline", tt ? nodeName(tt) : nodeName(there)); go.type = "button";
+      go.addEventListener("click", function () { select(there, false); });
+      li.appendChild(go);
+      li.appendChild(h("small", null, " \u00b7 both say \u201c" + e.words.join("\u201d, \u201c") + "\u201d"));
+      var q = h("p", "why"); q.appendChild(h("b", null, there.data.name + ": ")); q.appendChild(document.createTextNode(clip(there.data.body, 140))); li.appendChild(q);
       ul.appendChild(li);
     });
     box.appendChild(ul);
