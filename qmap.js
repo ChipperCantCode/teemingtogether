@@ -371,7 +371,7 @@
      Chipper's pet rock from the curiosity cabinet at raerae.org; the others
      follow his pattern: each pat makes them happier, and they remember. */
   var ROCKS = [
-    { name: "Lucy", hint: "Lucy is Tamsin\u2019s rock. Something is always hiding behind Lucy." },
+    { name: "Massimo", hint: "Massimo is Tamsin\u2019s rock. Something is always hiding behind Massimo." },
     { name: "Gerald", hint: "Gerald is a rock. Gerald would like to be petted.", link: { href: "https://raerae.org/", text: "Gerald\u2019s first home is Chipper\u2019s cabinet of curiosities at raerae.org (opens in a new tab)" } },
     { name: "Ricky", hint: "Ricky is a rock from the desert near the BILD lab. Ricky keeps an eye on Lucy." },
     { name: "Doris", hint: "Doris is a rock. Doris naps in the sun between trips." },
@@ -379,7 +379,8 @@
     { name: "Mortimer", hint: "Mortimer is a rock. Mortimer is mostly moss on one side." },
     { name: "Sylvia", hint: "Sylvia is a rock. Sylvia loves being carried somewhere new." },
     { name: "Clive", hint: "Clive is a rock. Clive is shy, but would like a pat." },
-    { name: "Gertrude", hint: "Gertrude is a rock. Gertrude has seen things." }
+    { name: "Gertrude", hint: "Gertrude is a rock. Gertrude has seen things." },
+    { name: "Lucy", hint: "Lucy is a rock. Lucy used to be Tamsin\u2019s rock, until Massimo turned up." }
   ];
   var ROCKFACES = ["\u2022\u1d17\u2022", "^\u1d17^", "\u25d5\u1d17\u25d5", "\u1d54\u1d25\u1d54", "\u2267\u1d17\u2266", "\u2665\u1d17\u2665"];
   // a petted rock wears its face on the rock itself, like Gerald at raerae.org (Chipper),
@@ -420,7 +421,7 @@
     if (!R.count) {
       // the first tap only opens the card; with it open, tapping the rock itself pets it (Chipper)
       var row = h("div", "rockbtns");
-      row.appendChild(h("span", "pethint", "Tap " + R.name + " again to pet " + (R.name === "Lucy" || R.name === "Doris" || R.name === "Agnes" || R.name === "Sylvia" || R.name === "Gertrude" ? "her" : R.name === "Gerald" || R.name === "Ricky" || R.name === "Mortimer" || R.name === "Clive" ? "him" : "them") + "."));
+      row.appendChild(h("span", "pethint", "Tap " + R.name + " again to pet " + (R.name === "Lucy" || R.name === "Doris" || R.name === "Agnes" || R.name === "Sylvia" || R.name === "Gertrude" ? "her" : R.name === "Massimo" || R.name === "Gerald" || R.name === "Ricky" || R.name === "Mortimer" || R.name === "Clive" ? "him" : "them") + "."));
       if (pets) {
         var forget = h("button", "inline forgetpets", "Forget my pets"); forget.type = "button";
         forget.title = "Clears your pets for " + R.name + " on this device only";
@@ -545,9 +546,9 @@
      there. At most 6 agreement rocks. Gerald, the first stray, stays. A new rock
      starts on that statement's own trail and its card says why it was made. */
   var AGREE_MIN = 3, AGREE_SHARE = 2 / 3;
-  // the board starts with five rocks (Chipper): Lucy plus these four strays.
+  // the board starts with Massimo, Tamsin's real rock (Chipper: "that's Tamsin's rock name"), plus these strays; Lucy is a stray now.
   // Agreement rocks take the names left over, in order, so at most four of them.
-  var START_ROCKS = [1, 2, 4, 5], AGREE_ROCKS = [3, 6, 7, 8], AGREE_MAX = AGREE_ROCKS.length;
+  var START_ROCKS = [1, 2, 4, 5, 9], AGREE_ROCKS = [3, 6, 7, 8], AGREE_MAX = AGREE_ROCKS.length;
   var STANCE_WORD = { agree: "Agree", disagree: "Disagree", depends: "It depends" };
   function agreements() {
     var out = [];
