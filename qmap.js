@@ -2873,10 +2873,44 @@
   if (qhead) qhead.appendChild(netBtn);
   var foldBtn = h("button", "startbtn foldbtn", "\u2738 Refold"); foldBtn.type = "button";
   foldBtn.addEventListener("click", showFoldCard);
+  /* Time lapse (Two Socks' idea, Dec 27): zoom out and replay the map growing,
+     reply by reply, in the order the class added them. Only hides and shows
+     what is already drawn; at the end everything is back exactly as it was. */
+  var tlBtn = h("button", "startbtn tlbtn", "\u25b6 Time lapse"); tlBtn.type = "button";
+  var tlDate = h("div", "tldate"); tlDate.hidden = true; host.appendChild(tlDate);
+  var tlOn = false;
+  function tlShow(n, on) {
+    var d = on ? "" : "none";
+    if (n.g) n.g.style.display = d; if (n.lbl) n.lbl.style.display = d;
+    edges.forEach(function (e) { if (e.b === n) { e.p.style.display = d; (e.beads || []).forEach(function (bd) { if (bd.c) bd.c.style.display = d; }); } });
+  }
+  tlBtn.addEventListener("click", function () {
+    if (tlOn) return;
+    var list = nodes.filter(function (n) { return (n.kind === "ans" || n.kind === "fq") && n.data && n.data.created_at; })
+      .sort(function (a, b) { return a.data.created_at < b.data.created_at ? -1 : 1; });
+    if (!list.length) { toast("Nothing to replay yet."); return; }
+    tlOn = true; tlBtn.disabled = true;
+    try { if (selected) closePanel(); } catch (e) {}
+    goal = Object.assign({}, home);
+    list.forEach(function (n) { tlShow(n, false); });
+    var step = Math.max(120, Math.min(600, 14000 / list.length)), i = 0;
+    tlDate.hidden = false; tlDate.textContent = "Dec 20: the map begins";
+    function done() { list.forEach(function (n) { tlShow(n, true); }); tlOn = false; tlBtn.disabled = false; setTimeout(function () { tlDate.hidden = true; }, 2500); }
+    (function next() {
+      try {
+        if (i >= list.length) { tlDate.textContent = list.length + " replies so far, and growing"; done(); return; }
+        var n = list[i++]; tlShow(n, true);
+        var d = new Date(n.data.created_at);
+        tlDate.textContent = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " \u00b7 " + i + " of " + list.length;
+        setTimeout(next, step);
+      } catch (e) { done(); }
+    })();
+  });
   // One quiet toolbar under the title (Chipper's idea): Start here, Flip the network and the map
   // controls all sit together as slim links, instead of bubbles floating over the map.
   var toolBar = document.querySelector(".qtools");
   if (qhead && toolBar) {
+    toolBar.insertBefore(tlBtn, toolBar.firstChild);
     toolBar.insertBefore(foldBtn, toolBar.firstChild);
     toolBar.insertBefore(netBtn, toolBar.firstChild);
     toolBar.insertBefore(startBtn, toolBar.firstChild);
