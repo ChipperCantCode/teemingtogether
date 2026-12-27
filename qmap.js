@@ -2886,22 +2886,30 @@
   }
   tlBtn.addEventListener("click", function () {
     if (tlOn) return;
+    // first Tamsin's tree grows out from the center (it began Dec 20), then
+    // every reply arrives in the order the class added it; the ants come last
+    var tree = nodes.filter(function (n) { return n.kind === "branch"; })
+      .concat(nodes.filter(function (n) { return n.kind === "q"; }));
     var list = nodes.filter(function (n) { return (n.kind === "ans" || n.kind === "fq") && n.data && n.data.created_at; })
       .sort(function (a, b) { return a.data.created_at < b.data.created_at ? -1 : 1; });
-    if (!list.length) { toast("Nothing to replay yet."); return; }
+    var all = tree.concat(list);
     tlOn = true; tlBtn.disabled = true;
     try { if (selected) closePanel(); } catch (e) {}
     goal = Object.assign({}, home);
-    list.forEach(function (n) { tlShow(n, false); });
-    var step = Math.max(120, Math.min(600, 14000 / list.length)), i = 0;
-    tlDate.hidden = false; tlDate.textContent = "Dec 20: the map begins";
-    function done() { list.forEach(function (n) { tlShow(n, true); }); tlOn = false; tlBtn.disabled = false; setTimeout(function () { tlDate.hidden = true; }, 2500); }
+    all.forEach(function (n) { tlShow(n, false); });
+    gBeads.style.display = "none";
+    var treeStep = Math.max(30, 2600 / Math.max(1, tree.length));
+    var step = list.length ? Math.max(120, Math.min(600, 13000 / list.length)) : 200, i = 0;
+    tlDate.hidden = false; tlDate.textContent = "Sun, Dec 20 \u00b7 Tamsin\u2019s statements";
+    function done() { all.forEach(function (n) { tlShow(n, true); }); gBeads.style.display = ""; tlOn = false; tlBtn.disabled = false; setTimeout(function () { tlDate.hidden = true; }, 3000); }
     (function next() {
       try {
-        if (i >= list.length) { tlDate.textContent = list.length + " replies so far, and growing"; done(); return; }
-        var n = list[i++]; tlShow(n, true);
+        if (i < tree.length) { tlShow(tree[i++], true); setTimeout(next, treeStep); return; }
+        var k = i - tree.length;
+        if (k >= list.length) { tlDate.textContent = list.length + " replies so far, and the ants move in"; done(); return; }
+        var n = list[k]; i++; tlShow(n, true);
         var d = new Date(n.data.created_at);
-        tlDate.textContent = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " \u00b7 " + i + " of " + list.length;
+        tlDate.textContent = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " \u00b7 reply " + (k + 1) + " of " + list.length;
         setTimeout(next, step);
       } catch (e) { done(); }
     })();
