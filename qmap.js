@@ -2917,6 +2917,20 @@
     var sb = qhead.querySelector(".qsearch");
     qhead.insertBefore(toolBar, sb || null);
   }
+  // a little arrow to tuck the options card away (Chipper, Dec 27)
+  if (qhead) {
+    var mini = false; try { mini = localStorage.getItem("qmap:mini") === "1"; } catch (e) {}
+    var miniBtn = h("button", "minibtn"); miniBtn.type = "button";
+    var setMini = function (on) {
+      mini = on; qhead.classList.toggle("mini", on);
+      miniBtn.textContent = on ? "\u2304 Options" : "\u2303";
+      miniBtn.setAttribute("aria-expanded", on ? "false" : "true");
+      miniBtn.setAttribute("aria-label", on ? "Show the options" : "Hide the options");
+      try { localStorage.setItem("qmap:mini", on ? "1" : "0"); } catch (e) {}
+    };
+    miniBtn.addEventListener("click", function () { setMini(!mini); });
+    qhead.insertBefore(miniBtn, qhead.firstChild); setMini(mini);
+  }
   var chooser = h("div", "qstart"); chooser.hidden = true; host.appendChild(chooser);
   var pbar = h("div", "qpath"); pbar.hidden = true; host.appendChild(pbar);
 
