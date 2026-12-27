@@ -1,5 +1,5 @@
 /* The question map.
-   A living node map in the spirit of inani.art, dressed somewhere between
+   A living node map in the spirit of a friend's node map, dressed somewhere between
    Dr. Tamsin's sites, inani.art and the Coevolution Conference.
    Center -> branches -> questions -> replies. A reply is either an answer
    (a small bead) or a follow-up question (a new node people can answer),
@@ -1438,7 +1438,7 @@
     });
     return ul;
   }
-  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Inani. The Geometry of Assumptions is an idea from Mouse. Everything you add here is shared with the class.";
+  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Butter. The Geometry of Assumptions is an idea from Mouse. Everything you add here is shared with the class.";
   function renderCenter() {
     inner.appendChild(h("span", "eyebrow", "Dr. Tamsin \u00b7 Teeming call \u00b7 Dec 20"));
     inner.appendChild(h("h2", null, Q.center.title.toLowerCase()));
@@ -1909,7 +1909,7 @@
     });
     stBox.hidden = !stanceOK;
     form.appendChild(stBox);
-    name.placeholder = "Your first name"; name.maxLength = 40; name.autocomplete = "given-name";
+    name.placeholder = "Your nickname"; name.maxLength = 40; name.autocomplete = "given-name";
     name.value = localStorage.getItem("qmap:name") || "";
     text.placeholder = atBranch ? "Your question for " + n.data.title + "\u2026" : bigQ ? "Your big question\u2026" : stanceOK ? "Say why\u2026" : "Your answer\u2026"; text.maxLength = bigQ ? 300 : 2000;
     if (bigQ) btn.textContent = atBranch ? "Add your question" : "Ask your big question";
@@ -2158,7 +2158,7 @@
       var st = h("textarea"); st.rows = 2; st.maxLength = 300; st.placeholder = "Flip the statement: say it from the other side";
       var co = h("textarea"); co.rows = 2; co.maxLength = 600; co.placeholder = "What conditions might the flip create?";
       var po = h("textarea"); po.rows = 2; po.maxLength = 600; po.placeholder = "What possibilities might it open?";
-      var nm = h("input"); nm.maxLength = 40; nm.placeholder = "Your first name"; nm.value = localStorage.getItem("qmap:name") || "";
+      var nm = h("input"); nm.maxLength = 40; nm.placeholder = "Your nickname"; nm.value = localStorage.getItem("qmap:name") || "";
       var go = h("button", "btn", "\u21c4 Flip it"); go.type = "submit";
       var msg = h("p", "msg", "");
       [st, co, po, nm, go, msg].forEach(function (x) { f.appendChild(x); });
@@ -2568,7 +2568,7 @@
     card.appendChild(t);
     if (already) card.appendChild(h("p", "note", already.rows.length + (already.rows.length === 1 ? " person has" : " people have") + " drawn this one. Yours makes it wider."));
     var why = h("textarea"); why.rows = 2; why.maxLength = 400; why.placeholder = shared ? "How are these connected? Both mention " + shared + ". (optional)" : "How are these connected? (optional)";
-    var nm = h("input"); nm.type = "text"; nm.maxLength = 40; nm.placeholder = "Your first name"; nm.value = localStorage.getItem("qmap:name") || "";
+    var nm = h("input"); nm.type = "text"; nm.maxLength = 40; nm.placeholder = "Your nickname"; nm.value = localStorage.getItem("qmap:name") || "";
     var row = h("div", "row"), go = h("button", "send", "Lay the trail"), no = h("button", null, "Cancel");
     go.type = "submit"; no.type = "button";
     row.appendChild(no); row.appendChild(go);
