@@ -85,6 +85,8 @@ window.QMAP = {
           note: "Other species leave traces in parks and wild places. Why can\u2019t we? Why do people have to live outside the park?" },
         { id: "q008", short: "born good or bad?", stance: true, bud: true, lab: "q008", lens: "human-flaw", text: "Some people are inherently good and others inherently bad.",
           note: "From Tamsin\u2019s Live Lab, Round Two, human nature and morality.", follow: "Under what conditions would that be true? What might change your response?" },
+        { id: "force-to-care", short: "argue someone into caring?", stance: true, by: "Inani", text: "No argument can force a psychopath to care.",
+          note: "Is care a feeling, or something you do? Someone who calculates may still respond to leverage, or learn that friends pay better than enemies. But what happens when they don\u2019t need you anymore?" },
         { id: "q013", short: "punish wrongdoing?", stance: true, bud: true, lab: "q013", lens: "human-flaw", text: "Wrongdoing should be punished.",
           note: "From Tamsin\u2019s Live Lab, Round Two, human nature and morality.", follow: "Under what conditions would that be true? What might change your response?" },
         { id: "q015", short: "ends justify means?", stance: true, bud: true, lab: "q015", lens: "perfectibility", text: "A good outcome can justify questionable means.",
