@@ -712,3 +712,37 @@ body.hosting .helpbtn{bottom:64px}
 .qhead.mini{min-height:0;width:max-content!important;max-width:none!important}
 .qhead.mini>*:not(.minibtn){display:none!important}
 .qhead.mini .minibtn{position:static}
+/* every flip, written out (Dec 27) */
+.qpanel .flipline{margin:4px 0 16px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#fff8e6,#fdefc9);border:1px solid rgba(224,178,90,.55)}
+.qpanel .flipline .sub-eyebrow{margin-top:0;color:#9a6a12}
+.qpanel .flipline .flipped-st{font-family:var(--qserif);font-style:italic;font-size:19px;line-height:1.3;color:#4f3504;margin:2px 0 6px}
+.qpanel .flipline .flip-none{font-size:14.5px;color:#7a6440;margin:2px 0 8px}
+.qpanel .flipby{font-size:12.5px;color:#8a6a2a;margin:0 0 4px}
+.qpanel .flipby.new{color:#2f6b4f;font-weight:600}
+.qpanel .flipwhy{font-size:13px;line-height:1.4;color:#6b5530;margin:0 0 8px}
+.qpanel .fliprow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.qpanel .fliprw{font:600 14px var(--font);color:#7a5414;background:#fff;border:1px solid #e0b25a;border-radius:999px;padding:7px 14px;cursor:pointer}
+.qpanel .fliprw:hover{background:#fbe8bd}
+.qpanel .flipvers{font-size:13px;color:#7a5414}
+.qpanel .flipline .flips{margin:10px 0 0;padding:0;list-style:none}
+.qpanel .flipline .flips li{padding:8px 0;border-top:1px dashed rgba(160,120,40,.3)}
+.qpanel .flipline .flips .flipped-st{font-size:16px;margin:2px 0}
+.qpanel .flipline .flipform{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.qpanel .flipline .flipform textarea,.qpanel .flipline .flipform input{font:15px var(--font);padding:9px 11px;border-radius:10px;border:1px solid rgba(160,120,40,.4);background:#fff}
+.qpanel .flipeyebrow{display:block;font:600 11.5px var(--font);letter-spacing:.12em;text-transform:uppercase;color:#b07a12;margin:2px 0 4px}
+.qpanel h2.flipped-st{font-style:italic;color:#4f3504}
+.qpanel .flipof{font-size:14px;color:#5b6b70;margin:0 0 10px}
+.qpanel .chip.onflip{background:#f6d48a;color:#5a3d06}
+.qpanel .tally-cap{font-size:13px;color:#8a6a2a;margin:0 0 4px}
+.qpanel .onflipnote{font-size:13px;color:#7a5414;background:#fff6df;border-radius:10px;padding:6px 10px;margin:0 0 8px}
+.qlist .listflip{display:block;font-style:italic;font-size:13.5px;color:#8a6212;margin-top:4px}
+.qmap.mapflipped .node.showflip .lbl{fill:#b37a10;font-style:italic}
+.qmap.mapflipped .node.showflip .ring{stroke:#e8b04a;opacity:.9;stroke-dasharray:3 3}
+.qmap.mapflipped .node.showflip .core{fill:#e8b04a;fill-opacity:.35}
+.qmap.mapflipped .node:not(.showflip) .lbl.q,.qmap.mapflipped .node:not(.showflip) .lbl.fq{opacity:.5}
+.qmap .startbtn.mapflipbtn[aria-pressed="true"]{color:#9a6a12;font-weight:700}
+.qmap .flipbanner{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100% - 24px);background:rgba(74,52,8,.88);color:#fdf1d4;font:500 14px/1.3 Poppins,system-ui,sans-serif;padding:8px 8px 8px 16px;border-radius:999px;z-index:29}
+.qmap .flipbanner button{font:600 13px Poppins,system-ui,sans-serif;background:#f6d48a;color:#4f3504;border:0;border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.qmap .flipbanner[hidden],.qmap.listing .flipbanner,.qmap.touring .flipbanner{display:none}
+@media (max-width:900px){.qmap.panel-open .flipbanner{display:none}}
+@media (max-width:600px){.qmap .flipbanner{font-size:12.5px;border-radius:16px;bottom:12px;width:max-content}.qmap .flipbanner .long{display:none}}
