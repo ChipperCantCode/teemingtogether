@@ -6,7 +6,7 @@
    Fix the wording here and the map updates itself.
 
    Shape:
-     short: the few words shown on the map itself (inani-style)
+     short: the few words shown on the map itself (node-map style)
      branches: the colored arms coming off the center
      each question: id (never change it once replies exist), text,
      note (shown under the question), stance:true for agree/disagree/depends,
