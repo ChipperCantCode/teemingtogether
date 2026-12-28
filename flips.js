@@ -23,6 +23,11 @@ window.QFLIPS = {
    "t": "Play is the mother of invention.",
    "why": "Turns over Human Flaw (toward Human Potential): the idea that people only create when pushed. Stigmergy Starling and Chipper both pointed to play and curiosity."
   },
+  "force-to-care": {
+   "s": "care without argument?",
+   "t": "Care was never won by argument. It grows from living alongside one another, again and again.",
+   "why": "Turns over Separation (toward Belonging): that care is something one mind has to prove to another. One reply to Inani\u2019s question said care can begin as self-interest, among people who keep meeting."
+  },
   "why-ai": {
    "s": "what did others invent?",
    "t": "What have other societies invented that ours never did?",
