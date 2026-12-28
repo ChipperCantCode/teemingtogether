@@ -1438,7 +1438,7 @@
     });
     return ul;
   }
-  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Butter. The Geometry of Assumptions is an idea from Mouse. Everything you add here is shared with the class.";
+  var CREDIT = "Made with Claude (AI), Chipper and the Teeming Together crew, from Dr. Tamsin Woolley-Barker\u2019s Dec 20 call. Node map inspired by Stigmergy Starling. The Geometry of Assumptions is an idea from Mouse. Everything you add here is shared with the class.";
   function renderCenter() {
     inner.appendChild(h("span", "eyebrow", "Dr. Tamsin \u00b7 Teeming call \u00b7 Dec 20"));
     inner.appendChild(h("h2", null, Q.center.title.toLowerCase()));
