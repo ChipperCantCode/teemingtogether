@@ -1,6 +1,6 @@
 /* The question map.
    A living node map in the spirit of a friend's node map, dressed somewhere between
-   Dr. Tamsin's sites, inani.art and the Coevolution Conference.
+   Dr. Tamsin's sites and the Coevolution Conference.
    Center -> branches -> questions -> replies. A reply is either an answer
    (a small bead) or a follow-up question (a new node people can answer),
    so questions can grow questions upon questions. Tiny ants walk the
@@ -118,7 +118,7 @@
     var d = Math.floor(s / 86400); return d === 1 ? "yesterday" : d + " days ago";
   }
   function wobble(r) {
-    // a slightly hand-drawn circle, like inani's nodes
+    // a slightly hand-drawn circle, like a friend's node map
     var pts = [], k = 10, ph = Math.random() * 6.28, i;
     for (i = 0; i < k; i++) {
       var a = i / k * 6.283, rr = r * (1 + .09 * Math.sin(a * 3 + ph) + .05 * Math.sin(a * 5 - ph));
@@ -602,7 +602,7 @@
   }
   heat(); syncDecoys();
 
-  /* Enlightened ants (Inani's idea, Chipper's rules): enjoyable disagreement
+  /* Enlightened ants (a class member's idea, Chipper's rules): enjoyable disagreement
      enlightens ants. Each agree-and-disagree pair a question gathers (up to 6)
      does two things at once: a tiny gold star appears in the sky beside that
      question, and one of the ants already walking that question's trail starts
@@ -2415,7 +2415,7 @@
 
 
   /* ---------- connect the nodes ----------
-     Idea from Chipper and Inani: in Connect mode the map holds still, and you
+     Idea from Chipper and a class member: in Connect mode the map holds still, and you
      drag from one node to another (or tap one, then the other) to lay a new
      ant trail between them, with a note on why they belong together. Every
      person who draws the same trail makes it wider and busier, like a real
@@ -2794,7 +2794,7 @@
   }
 
   /* ---------- start here: guided paths ----------
-     So newcomers don't get lost in the woods (Chipper, Charles, Dec 21): a first
+     So newcomers don't get lost in the woods (Chipper and a class member, Dec 21): a first
      visit offers a few short paths, from Tamsin's Use Cases (a five-minute entry,
      the Lab rounds, the Flip). A path walks one node at a time with Back / Next;
      you can leave any time and just wander. */
