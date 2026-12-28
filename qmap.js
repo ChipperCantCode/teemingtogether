@@ -555,7 +555,7 @@
     nodes.forEach(function (n) {
       var by = {}, all = {};
       (kids[n.id] || []).forEach(function (r) {
-        if (r.kind === "question" || !STANCE_WORD[r.stance]) return;
+        if (r.kind === "question" || !STANCE_WORD[r.stance] || onFlipSide(r)) return; // a stance on the flip isn't a vote on the original
         var who = (r.name || "").trim(), key = who ? who.toLowerCase() : "anon:" + r.id;
         all[key] = 1;
         var b = by[r.stance] = by[r.stance] || { list: [], seen: {} };
@@ -818,6 +818,7 @@
     var t = n.g.querySelector("text"), c = n.g.querySelector("circle"), tt = n.g.querySelector("title");
     if (t) { t.textContent = n.short || n.label; t.setAttribute("fill", n.color); n.g.setAttribute("aria-label", n.label); }
     if (n.kind === "ans" && c) { c.setAttribute("fill", n.color); if (tt) tt.textContent = n.label; }
+    if (n.kind === "fq") flipLabel(n);
   }
   function parentKey(r) { return r.parent_id ? "r:" + r.parent_id : r.question_id === "center" ? "center" : r.question_id.indexOf("branch-") === 0 ? "b:" + r.question_id.slice(7) : "q:" + r.question_id; }
   // what a root node is called in the database: a statement id, "center", or "branch-<id>" (Chipper, Dec 22)
@@ -837,6 +838,7 @@
       data: r, parent: p, root: p.kind === "q" || p.kind === "center" || p.kind === "branch" ? p : p.root, big: p.kind === "center"
     });
     var ne = addEdge(p, n);
+    if (isQ) flipLabel(n);
     if (p.realm) { n.realm = ne.realm = p.realm; }
     bornAnt(ne, p, r, fresh); upChain(p, r, fresh);
     return true;
@@ -853,8 +855,11 @@
     var added = false;
     rs = rs.filter(function (r) {
       if (r.kind !== "flip") return true;
-      var n = byId["q:" + r.question_id];
-      if (n && !FLIPS[n.id].some(function (x) { return x.id === r.id; })) { FLIPS[n.id].push(r); markFlipped(n, fresh); addFlipNode(n, r, fresh); added = true; }
+      var k = flipKey(r), list = FLIPS[k] = FLIPS[k] || [], n = byId[k];
+      if (list.some(function (x) { return x.id === r.id; })) return false;
+      list.push(r); added = true;
+      if (n && n.kind === "q") { markFlipped(n, fresh); addFlipNode(n, r, fresh); }
+      if (n) flipLabel(n);
       return false;
     });
     rs.forEach(function (r) { if (update(r)) added = true; });
@@ -1511,18 +1516,27 @@
       var who0 = h("p", "who");
       who0.appendChild(h("b", null, r.name));
       if (r.stance && STANCE[r.stance]) who0.appendChild(h("span", "chip " + r.stance, STANCE[r.stance].label));
+      if (onFlipSide(r)) who0.appendChild(h("span", "chip onflip", "\u21c4 on the flip"));
       who0.appendChild(h("span", null, ago(r.created_at) + (r.edited_at ? " \u00b7 edited" : "")));
       inner.appendChild(who0);
       if (r.body) inner.appendChild(h("h2", "ans-body", r.body));
       var on = h("p", "asked");
-      on.appendChild(document.createTextNode("In reply to "));
+      on.appendChild(document.createTextNode(onFlipSide(r) && r.flip.t ? "On the flip \u201c" + r.flip.t + "\u201d, in reply to " : "In reply to "));
       var up = h("button", "inline", n.parent.kind === "branch" ? n.parent.data.title : n.parent.kind === "q" || n.parent.kind === "center" ? q.text : clip(n.parent.data.body, 60));
       up.type = "button"; up.addEventListener("click", function () { select(n.parent, true); });
       on.appendChild(up);
       inner.appendChild(on);
       if (r.source || r.origin) inner.appendChild(origin(r));
     } else if (n.isFlip) flipThreadHead(n);
-    else inner.appendChild(h("h2", null, isRoot ? q.text : r.body));
+    else {
+      var fo = MAPFLIP ? flipOf(n) : null, orig = isRoot ? q.text : r.body;
+      if (fo) {
+        // the flipped map: the flip is the statement, the original sits underneath
+        inner.appendChild(h("span", "flipeyebrow", "⇄ The flipped map"));
+        inner.appendChild(h("h2", "flipped-st", fo.t));
+        var ofp = h("p", "flipof"); ofp.appendChild(h("b", null, "Flip of: ")); ofp.appendChild(document.createTextNode(orig)); inner.appendChild(ofp);
+      } else inner.appendChild(h("h2", null, orig));
+    }
     if (isAns) { /* header done above */ } else if (isRoot) {
       if (q.note) inner.appendChild(h("p", "note", q.note));
       if (q.by) inner.appendChild(h("p", "asked", "Added by " + q.by + " after the call."));
@@ -1551,6 +1565,8 @@
       }
     }
 
+    if (!isAns && !n.isFlip) { var fline = flipLine(n); if (fline) inner.appendChild(fline); }
+
     var children = kids[n.id] || [];
     var answers = children.filter(function (c) { return c.kind !== "question"; });
     var follows = children.filter(function (c) { return c.kind === "question"; });
@@ -1571,8 +1587,9 @@
       inner.appendChild(sw);
     }
     if (stanceOK) {
-      var c = { agree: 0, disagree: 0, depends: 0 }, tot = 0;
-      answers.forEach(function (a) { if (c[a.stance] != null) { c[a.stance]++; tot++; } });
+      var c = { agree: 0, disagree: 0, depends: 0 }, tot = 0, sideFlip = MAPFLIP && !!flipOf(n);
+      answers.forEach(function (a) { if (c[a.stance] != null && onFlipSide(a) === sideFlip) { c[a.stance]++; tot++; } });
+      if (tot && sideFlip) inner.appendChild(h("p", "tally-cap", "⇄ Where people stand on the flip"));
       if (tot) {
         var bar = h("div", "tally"), key = h("div", "tally-key");
         Object.keys(STANCE).forEach(function (k) {
@@ -1607,6 +1624,7 @@
       var li = h("li"), who = h("p", "who");
       who.appendChild(h("b", null, a.name));
       if (a.stance && STANCE[a.stance]) who.appendChild(h("span", "chip " + a.stance, STANCE[a.stance].label));
+      if (onFlipSide(a)) { var fc = h("span", "chip onflip", "\u21c4 on the flip"); if (a.flip.t) fc.title = a.flip.t; who.appendChild(fc); }
       who.appendChild(h("span", null, ago(a.created_at) + (a.edited_at ? " \u00b7 edited" : "")));
       li.appendChild(who);
       if (a.body) li.appendChild(h("p", null, a.body));
@@ -1897,6 +1915,7 @@
     // follow-up first: people tend to answer anyway, so the question option gets the front seat
     modes.appendChild(mQ); modes.appendChild(mA);
     if (!bigQ) form.appendChild(modes);
+    if (!bigQ && MAPFLIP && flipOf(n)) form.appendChild(h("p", "onflipnote", "\u21c4 You\u2019re answering the flip, not the original."));
     var sb = [];
     Object.keys(STANCE).forEach(function (k) {
       var bt = h("button", null, STANCE[k].label);
@@ -1941,7 +1960,8 @@
       store.add({
         question_id: qidOf(root), parent_id: n.kind === "q" || bigQ ? null : n.data.id, kind: mode,
         name: name.value, stance: mode === "answer" ? chosen : null, body: body,
-        geometry: mode === "answer" && geoPick ? geoPick.get() : null
+        geometry: mode === "answer" && geoPick ? geoPick.get() : null,
+        flip: mode === "answer" && MAPFLIP && flipOf(n) ? { side: "flip", t: flipOf(n).t.slice(0, 300) } : null
       }).then(function (row) {
         ingest([row], true);
         render(row.id);
@@ -2006,6 +2026,107 @@
   function markFlipped(n, animate) {
     if (n.g.classList.contains("flipped")) return;
     if (animate && !reduce) n.flipAt = performance.now(); else n.g.classList.add("flipped");
+  }
+
+  /* ---------- every flip, written out (Chipper, Dec 27) ----------
+     To flip the map, every statement needs its opposite said plainly. Claude (AI)
+     wrote a first draft of each one (flips.js); anyone in the class can rewrite a
+     flip, and the newest rewrite is the one everyone sees. Rewrites are saved as
+     kind "flip" rows on the statement (or on the class question, via parent_id).
+     "Flip the map" swaps every statement on the map for its flip. Stances taken
+     there are saved with flip.side = "flip", so they never count as votes on the
+     original statement. */
+  var QF = (window.QFLIPS && window.QFLIPS.items) || {}, QF_BY = (window.QFLIPS && window.QFLIPS.by) || "Claude (AI)";
+  var MAPFLIP = false; try { MAPFLIP = localStorage.getItem("qmap:mapflip") === "1"; } catch (e) {}
+  function flipKey(r) { return r.parent_id ? "r:" + r.parent_id : "q:" + r.question_id; }
+  function byTime(a, b) { return (a.created_at || "") < (b.created_at || "") ? -1 : 1; }
+  function onFlipSide(r) { return !!(r && r.flip && r.flip.side === "flip"); }
+  function flippable(n) { return !!n && (n.kind === "q" || (n.kind === "fq" && !n.isFlip)); }
+  function draftOf(n) { return flippable(n) ? QF[n.kind === "q" ? n.data.id : n.id] || null : null; }
+  function flipOf(n) {
+    if (!flippable(n)) return null;
+    var rows = (FLIPS[n.id] || []).slice().sort(byTime), last = rows[rows.length - 1], d = draftOf(n);
+    if (last) return { t: last.body, s: soft(clip(last.body, 30)), by: last.name, at: last.created_at, rows: rows, d: d };
+    if (d) return { t: d.t, s: d.s, by: QF_BY, draft: true, why: d.why, rows: rows, d: d };
+    return null;
+  }
+  function flipLabel(n) {
+    if (!n || !n.lbl || !flippable(n)) return;
+    var f = MAPFLIP ? flipOf(n) : null, txt = f ? f.s : (n.short || n.label);
+    if (n.lbl.textContent !== txt) { n.lbl.textContent = txt; n.lw = null; }
+    n.g.classList.toggle("showflip", !!f);
+    n.g.setAttribute("aria-label", f ? "Flipped: " + f.t : n.label);
+  }
+  // the flip, right under a statement's heading, with a way to rewrite it
+  function flipLine(n) {
+    if (!flippable(n)) return null;
+    var f = flipOf(n), d = draftOf(n), box = h("div", "flipline" + (f ? "" : " none"));
+    if (!(MAPFLIP && f)) {   // on the flipped map the flip is already the heading
+      box.appendChild(h("span", "sub-eyebrow", "\u21c4 The flip"));
+      box.appendChild(f ? h("p", "flipped-st", f.t) : h("p", "flip-none", "No flip yet. How would you say this from the other side?"));
+    }
+    if (f) {
+      box.appendChild(h("p", "flipby", f.draft ? "First draft by " + f.by + ". It\u2019s the class\u2019s to rewrite." : "Rewritten by " + f.by + ", " + ago(f.at) + "."));
+      if (f.draft && f.why) box.appendChild(h("p", "flipwhy", f.why));
+    }
+    var row = h("div", "fliprow"), rw = h("button", "fliprw", f ? "\u270e Rewrite the flip" : "\u270e Write the flip"); rw.type = "button";
+    row.appendChild(rw);
+    var total = (f ? f.rows.length : 0) + (d ? 1 : 0), vlist = null;
+    if (f && f.rows.length) {
+      var vb = h("button", "inline flipvers", "Every version (" + total + ")"); vb.type = "button";
+      vlist = h("ul", "flips"); vlist.hidden = true;
+      f.rows.slice().reverse().forEach(function (r, i) {
+        var li = h("li"), who = h("p", "who");
+        who.appendChild(h("b", null, r.name));
+        if (!i) who.appendChild(h("span", "chip flip", "showing now"));
+        who.appendChild(h("span", null, ago(r.created_at)));
+        li.appendChild(who); li.appendChild(h("p", "flipped-st", r.body));
+        if (r.flip && r.flip.conditions) { var c = h("p"); c.appendChild(h("b", null, "Conditions: ")); c.appendChild(document.createTextNode(r.flip.conditions)); li.appendChild(c); }
+        if (r.flip && r.flip.possibilities) { var pp = h("p"); pp.appendChild(h("b", null, "Possibilities: ")); pp.appendChild(document.createTextNode(r.flip.possibilities)); li.appendChild(pp); }
+        vlist.appendChild(li);
+      });
+      if (d) {
+        var dl = h("li", "draftv"), dw = h("p", "who");
+        dw.appendChild(h("b", null, QF_BY)); dw.appendChild(h("span", null, "first draft"));
+        dl.appendChild(dw); dl.appendChild(h("p", "flipped-st", d.t)); if (d.why) dl.appendChild(h("p", "flipwhy", d.why));
+        vlist.appendChild(dl);
+      }
+      vb.addEventListener("click", function () { vlist.hidden = !vlist.hidden; vb.setAttribute("aria-expanded", String(!vlist.hidden)); });
+      row.appendChild(vb);
+    }
+    box.appendChild(row);
+    if (vlist) box.appendChild(vlist);
+    var form = h("form", "flipform rewrite"); form.hidden = true;
+    form.appendChild(h("p", "flip-hint", "Say it as the opposite assumption, plainly enough that someone could agree or disagree with it. Yours becomes the flip everyone sees, and earlier versions stay listed."));
+    var ta = h("textarea"); ta.rows = 3; ta.maxLength = 300; ta.value = f ? f.t : ""; ta.setAttribute("aria-label", "The flipped statement");
+    var nm = h("input"); nm.maxLength = 40; nm.placeholder = "Your nickname"; nm.value = localStorage.getItem("qmap:name") || "";
+    var btns = h("div", "edit-btns"), go = h("button", "btn", "\u21c4 Save my version"), no = h("button", "btn ghost", "Cancel");
+    go.type = "submit"; no.type = "button"; btns.appendChild(go); btns.appendChild(no);
+    var msg = h("p", "msg", "");
+    [ta, nm, btns, msg].forEach(function (x) { form.appendChild(x); });
+    box.appendChild(form);
+    rw.addEventListener("click", function () {
+      form.hidden = false; rw.hidden = true; ta.focus();
+      try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (e) {}
+      if (form.scrollIntoView) form.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    no.addEventListener("click", function () { form.hidden = true; rw.hidden = false; msg.textContent = ""; });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var t = ta.value.trim().replace(/\s+/g, " ");
+      if (!t) { msg.className = "msg err"; msg.textContent = "Write the flipped statement first."; ta.focus(); return; }
+      if (f && t === f.t.trim()) { msg.className = "msg err"; msg.textContent = "Change a word or two first, or Cancel to keep it as it is."; ta.focus(); return; }
+      if (!nm.value.trim()) { msg.className = "msg err"; msg.textContent = "Please add your nickname."; nm.focus(); return; }
+      go.disabled = true; msg.className = "msg"; msg.textContent = "Saving\u2026";
+      localStorage.setItem("qmap:name", nm.value.trim());
+      var root = n.kind === "q" ? n : n.root, fl = { rewrite: f ? (f.draft ? "draft" : "rewrite") : "new" };
+      if (root && root.data && root.data.lens) fl.lens = root.data.lens;
+      store.add({ question_id: n.kind === "q" ? n.data.id : n.data.question_id, parent_id: n.kind === "q" ? null : n.data.id,
+        kind: "flip", name: nm.value, stance: null, body: t, flip: fl })
+        .then(function (row) { ingest([row], true); render(); var m = inner.querySelector(".flipline .flipby"); if (m) m.classList.add("new"); })
+        .catch(function (err) { msg.className = "msg err"; msg.textContent = err.message + ". Please try again."; go.disabled = false; });
+    });
+    return box;
   }
   /* ---------- flipped realms ----------
      Chipper's idea: flipping one of Tamsin's statements opens a portal right
@@ -2112,8 +2233,8 @@
       ln.appendChild(document.createTextNode(L.flipGist + ". You flipped " + L.name + " in the network."));
       box.appendChild(ln);
     }
-    var open = h("button", "flipbtn", mine.length ? "\u21c4 The Flip (" + mine.length + ")" : "\u21c4 Try the flip"); open.type = "button";
-    var hint = h("p", "flip-hint", "Best after you\u2019ve answered. Every assumption can be turned over.");
+    var open = h("button", "flipbtn", "\u21c4 Why flip it? Tamsin\u2019s lens"); open.type = "button";
+    var hint = h("p", "flip-hint", "The belief this statement may lean on, and the living alternative it turns into.");
     var body = h("div", "flip-body"); body.hidden = true;
     var rc = realmControls(n); if (rc) box.appendChild(rc);
     box.appendChild(open); box.appendChild(hint); box.appendChild(body);
@@ -2153,45 +2274,8 @@
       var nl = h("button", "netlink", "See the whole network flip \u2192"); nl.type = "button";
       nl.addEventListener("click", function () { openNet(); });
       body.appendChild(nl);
-      // the player's own flip
-      var f = h("form", "flipform");
-      var st = h("textarea"); st.rows = 2; st.maxLength = 300; st.placeholder = "Flip the statement: say it from the other side";
-      var co = h("textarea"); co.rows = 2; co.maxLength = 600; co.placeholder = "What conditions might the flip create?";
-      var po = h("textarea"); po.rows = 2; po.maxLength = 600; po.placeholder = "What possibilities might it open?";
-      var nm = h("input"); nm.maxLength = 40; nm.placeholder = "Your nickname"; nm.value = localStorage.getItem("qmap:name") || "";
-      var go = h("button", "btn", "\u21c4 Flip it"); go.type = "submit";
-      var msg = h("p", "msg", "");
-      [st, co, po, nm, go, msg].forEach(function (x) { f.appendChild(x); });
-      body.appendChild(f);
-      f.addEventListener("submit", function (e) {
-        e.preventDefault();
-        if (!st.value.trim()) { msg.className = "msg err"; msg.textContent = "Write the flipped statement first."; st.focus(); return; }
-        if (!nm.value.trim()) { msg.className = "msg err"; msg.textContent = "Please add your first name."; nm.focus(); return; }
-        go.disabled = true; msg.className = "msg"; msg.textContent = "Flipping\u2026";
-        localStorage.setItem("qmap:name", nm.value.trim());
-        var fl = { lens: q.lens, to: L.flip };
-        if (co.value.trim()) fl.conditions = co.value.trim().slice(0, 600);
-        if (po.value.trim()) fl.possibilities = po.value.trim().slice(0, 600);
-        store.add({ question_id: q.id, parent_id: null, kind: "flip", name: nm.value, stance: null, body: st.value, flip: fl })
-          .then(function (row) {
-            ingest([row], true); REALMS[n.id] = true; saveRealms(); applyRealms(); render();
-            var b2 = inner.querySelector(".flipbox .flipbtn"); if (b2) b2.click();
-          }).catch(function (err) { msg.className = "msg err"; msg.textContent = err.message + ". Please try again."; go.disabled = false; });
-      });
-      if (mine.length) {
-        body.appendChild(h("span", "sub-eyebrow", "How people flipped it"));
-        var ul = h("ul", "flips");
-        mine.slice().reverse().forEach(function (r) {
-          var li = h("li");
-          var who = h("p", "who"); who.appendChild(h("b", null, r.name)); who.appendChild(h("span", "chip flip", "\u21c4 " + ((r.flip && r.flip.to) || L.flip))); who.appendChild(h("span", null, ago(r.created_at)));
-          li.appendChild(who);
-          li.appendChild(h("p", "flipped-st", r.body));
-          if (r.flip && r.flip.conditions) { var c = h("p"); c.appendChild(h("b", null, "Conditions: ")); c.appendChild(document.createTextNode(r.flip.conditions)); li.appendChild(c); }
-          if (r.flip && r.flip.possibilities) { var pp = h("p"); pp.appendChild(h("b", null, "Possibilities: ")); pp.appendChild(document.createTextNode(r.flip.possibilities)); li.appendChild(pp); }
-          ul.appendChild(li);
-        });
-        body.appendChild(ul);
-      }
+      // writing the flip itself now lives right under the statement (flipLine)
+      body.appendChild(h("p", "flip-hint", "To rewrite this statement\u2019s flip, use \u270e Rewrite the flip near the top."));
     }
     return box;
   }
@@ -2210,6 +2294,7 @@
       b.questions.forEach(function (q) {
         var c = h("button", "card", q.text), k = countAll("q:" + q.id);
         c.type = "button"; c.style.setProperty("--c", b.color);
+        var fq0 = flipOf(byId["q:" + q.id]); if (fq0) c.appendChild(h("span", "listflip", "\u21c4 " + fq0.t));
         c.appendChild(h("small", null, k ? k + (k === 1 ? " reply" : " replies") : "No replies yet"));
         c.addEventListener("click", function () { toggleList(false); select(byId["q:" + q.id]); });
         listInner.appendChild(c);
@@ -2871,6 +2956,32 @@
   var netBtn = h("button", "startbtn netbtn", "\u21c4 Flip the network"); netBtn.type = "button";
   netBtn.addEventListener("click", function () { openNet(); });
   if (qhead) qhead.appendChild(netBtn);
+  // Flip the map (Chipper, Dec 27): every statement turns into its flip, for this device
+  var mapFlipBtn = h("button", "startbtn mapflipbtn"); mapFlipBtn.type = "button";
+  var flipBanner = h("div", "flipbanner"); flipBanner.hidden = true; host.appendChild(flipBanner);
+  function applyMapFlip() {
+    host.classList.toggle("mapflipped", MAPFLIP);
+    nodes.forEach(function (n) { if (flippable(n)) flipLabel(n); });
+    mapFlipBtn.textContent = MAPFLIP ? "\u21a9 Unflip the map" : "\u21c4 Flip the map";
+    mapFlipBtn.setAttribute("aria-pressed", String(MAPFLIP));
+    flipBanner.textContent = "";
+    if (MAPFLIP) {
+      var bt = h("span", null, "\u21c4 The flipped map"); bt.appendChild(h("span", "long", ": every statement turned over. Tap one to answer it, or rewrite its flip.")); flipBanner.appendChild(bt);
+      var ub = h("button", null, "Flip back"); ub.type = "button";
+      ub.addEventListener("click", function () { setMapFlip(false); });
+      flipBanner.appendChild(ub);
+    }
+    flipBanner.hidden = !MAPFLIP;
+  }
+  function setMapFlip(on) {
+    MAPFLIP = !!on;
+    try { localStorage.setItem("qmap:mapflip", MAPFLIP ? "1" : "0"); } catch (e) {}
+    applyMapFlip();
+    if (selected) render(); else { goal = Object.assign({}, home); userMoved = true; }
+    if (list.classList.contains("open")) buildList();
+  }
+  mapFlipBtn.addEventListener("click", function () { setMapFlip(!MAPFLIP); });
+  applyMapFlip();
   var foldBtn = h("button", "startbtn foldbtn", "\u2738 Refold"); foldBtn.type = "button";
   foldBtn.addEventListener("click", showFoldCard);
   /* Time lapse (Two Socks' idea, Dec 27): zoom out and replay the map growing,
@@ -2921,6 +3032,7 @@
     toolBar.insertBefore(tlBtn, toolBar.firstChild);
     toolBar.insertBefore(foldBtn, toolBar.firstChild);
     toolBar.insertBefore(netBtn, toolBar.firstChild);
+    toolBar.insertBefore(mapFlipBtn, toolBar.firstChild);
     toolBar.insertBefore(startBtn, toolBar.firstChild);
     var sb = qhead.querySelector(".qsearch");
     qhead.insertBefore(toolBar, sb || null);
@@ -2980,8 +3092,8 @@
     if (!n) return;
     select(n, true);
     if (st.flip) setTimeout(function () {
-      var fb = inner.querySelector(".flipbox .flipbtn"), body = inner.querySelector(".flip-body");
-      if (fb && body && body.hidden) fb.click();
+      var fl = inner.querySelector(".flipline");
+      if (fl && fl.scrollIntoView) fl.scrollIntoView({ block: "center", behavior: "smooth" });
     }, 350);
   }
   function drawBar() {
@@ -2991,7 +3103,7 @@
     var st = tour.p.steps[tour.i], last = tour.i === tour.p.steps.length - 1;
     var t = h("p");
     t.appendChild(h("b", null, tour.p.title + " \u00b7 " + (tour.i + 1) + " of " + tour.p.steps.length));
-    t.appendChild(document.createTextNode(st.flip ? "Now turn it over: tap \u21c4 and flip it." : "Answer, then tap Next."));
+    t.appendChild(document.createTextNode(st.flip ? "Now turn it over: read its flip, and rewrite it if you\u2019d say it differently." : "Answer, then tap Next."));
     var back = h("button", "ghost", "Back"), next = h("button", null, last ? "Finish" : "Next"), x = h("button", "x", "\u00d7");
     back.type = next.type = x.type = "button";
     back.disabled = tour.i === 0;
@@ -3199,6 +3311,8 @@
     var m = location.hash.match(/^#(q|b|r)=([\w-]+)/);
     if (m && byId[m[1] + ":" + m[2]]) select(byId[m[1] + ":" + m[2]], true);
   }
+  // a share link opened while the map is already up (a pasted #r=, or Back)
+  window.addEventListener("hashchange", openFromHash);
   var known = localStorage.getItem("qmap:name");
   if (known) store.drafts(known).then(function (ds) { if (ds.length) { var k = known.trim().split(/\s+/)[0]; showPill(k.charAt(0).toUpperCase() + k.slice(1), ds); } });
   lensGlow(); refold(true);
